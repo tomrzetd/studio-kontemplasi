@@ -1,0 +1,28 @@
+STUDIO KONTEMPLASI GURU (versi 0.3.2)
+======================================
+
+Aplikasi web progresif (PWA) yang bekerja tanpa internet. Semua data tersimpan di
+browser perangkat masing-masing (IndexedDB); tidak ada server dan tidak ada data
+murid per nama.
+
+CARA MEMASANG (pilih salah satu)
+1) Server lokal sekolah / laptop guru
+   - Salin seluruh isi folder ini ke komputer.
+   - Jalankan:  python -m http.server 8080   (di dalam folder ini)
+   - Buka  http://localhost:8080  di Chrome/Edge, lalu menu ⋮ > "Instal aplikasi".
+   - Perangkat lain di jaringan sekolah dapat membuka http://<IP-komputer>:8080
+     (catatan: instal PWA dari alamat IP hanya penuh di localhost/https).
+2) Hosting gratis (GitHub Pages, Netlify, Cloudflare Pages)
+   - Unggah isi folder ini; buka alamat https-nya, lalu "Instal aplikasi".
+   - Setelah dibuka sekali, aplikasi tetap jalan tanpa internet.
+
+Membuka index.html langsung (file://) TIDAK disarankan: daftar CP dan mode offline
+membutuhkan alamat web.
+
+BERKAS
+  index.html            tampilan dan gaya
+  app.js                beranda, kalender, jadwal, CP, prota-promes, data
+  canvas.js             Kanvas Kontemplasi (editor node RPM) + ekspor Word
+  data.js               data sekolah: guru, penugasan, jadwal, kaldik, struktur, KKTP
+  cp.json               532 rumusan CP 2025 (Keputusan Kepala BSKAP 046/H/KR/2025)
+  sw.js, manifest       mode offline dan pemasangan
