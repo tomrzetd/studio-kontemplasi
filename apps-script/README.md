@@ -1,83 +1,102 @@
-# Server CBT (Google Spreadsheet + Apps Script)
+# Server sekolah (Google Spreadsheet + Apps Script)
 
-Server ujian Studio Kontemplasi berjalan di Google Spreadsheet milik sekolah. Tidak perlu hosting atau biaya.
+Satu Google Spreadsheet menjadi **database induk sekolah** untuk semua fitur Studio Kontemplasi: data guru, mapel, kelas, siswa, jadwal, kalender, akun & peran, ujian CBT, dan portal orang tua. Tidak perlu hosting atau biaya.
 
-## Memasang (± 10 menit, sekali saja)
+## Memasang (± 15 menit, sekali saja)
 
-1. Buat **Google Spreadsheet baru** dengan akun sekolah/guru, misalnya "CBT SMP Negeri Contoh 2026/2027".
-2. Buka **Extensions → Apps Script**. Hapus isi `Code.gs`, tempel seluruh isi [`Code.gs`](Code.gs), lalu simpan.
-3. (Opsional) Di **Project Settings**, centang *Show "appsscript.json"* lalu samakan isinya dengan [`appsscript.json`](appsscript.json) (zona waktu Asia/Jakarta).
-4. Kembali ke spreadsheet dan muat ulang halaman. Muncul menu **CBT**. Pilih **CBT → 1. Siapkan sistem**, lalu beri izin.
-   Sistem membuat sheet `PESERTA`, `PAKET`, `SOAL`, `SESI`, `JAWABAN`, `HASIL`, `LOG`, folder Drive untuk berkas soal, dan pemicu penggantian token tiap 15 menit.
-5. **Deploy → New deployment → Web app**:
-   - *Execute as*: **Me**
-   - *Who has access*: **Anyone**
+1. Buat **Google Spreadsheet baru** dengan akun sekolah, misalnya "Database SMP Negeri Contoh".
+2. **Extensions → Apps Script**. Hapus isi `Code.gs`, tempel seluruh isi [`Code.gs`](Code.gs), simpan. (Opsional: samakan `appsscript.json`.)
+3. Muat ulang spreadsheet → menu **Sekolah → 1. Siapkan / perbarui sistem** → beri izin.
+4. **Deploy → New deployment → Web app** — *Execute as*: **Me**, *Who has access*: **Anyone**. Salin URL `/exec` (bukan yang memuat `/a/nama-domain/`).
+5. Di Studio (admin), **Bank Soal & CBT → ③ Server & akun**: isi URL, buka *Admin tanpa akun*, isi **kunci admin** (menu **Sekolah → 2**), lalu **Kirim data Studio ke database**. Tabel GURU, MAPEL, KELAS, MENGAJAR, JADWAL, KALENDER terisi.
+6. Lengkapi di spreadsheet:
+   - **GURU.Peran**: `admin`, `kepsek`, `wakakur`, `guru`, `bk` (boleh lebih dari satu, pisahkan koma). Terisi otomatis dari tugas tambahan, periksa lagi.
+   - **KELAS.Wali kelas** dan **SISWA.Guru wali** (kode guru). Untuk awal bisa pakai menu **Isi otomatis wali kelas & guru wali**, lalu sesuaikan dengan SK.
+   - **SISWA**: ganti data contoh (fiktif) dengan data sekolah. Kolom NISN wajib untuk portal orang tua.
+7. Menu **Buat akun guru & staf** → sheet `CETAK_AKUN` (nama pengguna + sandi awal). Menu **Buat PIN orang tua** → sheet `CETAK_PIN`. Bagikan, lalu **hapus kedua sheet itu**.
 
-   Salin URL yang berakhiran `/exec`.
-6. **CBT → 2. Tampilkan kunci** menampilkan:
-   - **Kunci admin**: diisi di Studio (menu Bank Soal & CBT → Server). Rahasiakan.
-   - **Kunci pengawas**: untuk halaman pengawas.
-7. Ganti isi sheet **PESERTA** dengan data sekolah: `ID peserta | Nama | Kelas | No. absen`. ID peserta adalah nomor yang diketik murid saat masuk (misalnya `9A-07` atau NISN). Data bawaan hanya contoh **fiktif**.
+**Meningkatkan dari server CBT 0.4**: tempel `Code.gs` baru, jalankan menu 1 lagi (sheet `PESERTA` dipindah ke `SISWA`, kolom baru `PAKET` ditambahkan), lalu **Deploy → Manage deployments → Edit → Version: New version**. URL `/exec` tidak berubah.
 
-> Setiap kali `Code.gs` diperbarui, buat versi baru: **Deploy → Manage deployments → Edit → Version: New version**. URL `/exec` tidak berubah.
+## Struktur database
 
-## Alur ujian
+| Sheet | Isi | Diisi oleh |
+|---|---|---|
+| `SEKOLAH` | nama, NPSN, alamat, kepala sekolah, tahun ajaran, semester (kunci–nilai) | admin / Studio |
+| `GURU` | kode, nama, NIP, golongan, tugas tambahan, **peran**, aktif | Studio → admin |
+| `MAPEL` | ID, nama, singkatan, JP/minggu, kode CP | Studio |
+| `KELAS` | kelas, tingkat, **wali kelas** | Studio → admin |
+| `SISWA` | ID siswa, **NISN**, nama, L/P, kelas, no. absen, **guru wali**, aktif | admin |
+| `MENGAJAR` | kode guru × mapel × kelas (satu baris per kelas) | Studio |
+| `JADWAL` | hari, jam ke, mulai, selesai, jenis, kelas, mapel, kode guru, label | Studio |
+| `KALENDER` | agenda/kaldik per tingkat | Studio |
+| `AKUN` | nama pengguna, jenis (staf/ortu), ref, hash sandi/PIN, wajib ganti, aktif | menu Sekolah |
+| `PENGUMUMAN` | tanggal, judul, isi, **untuk** (`semua`, `guru`, `ortu`, `kelas:9A`, `tingkat:9`), oleh, aktif | admin/kepsek |
+| `PAKET` · `SOAL` · `SESI` · `JAWABAN` · `HASIL` · `LOG` | ujian CBT (lihat bawah) | otomatis |
+
+Sandi dan PIN disimpan sebagai *hash* bergaram, tidak pernah dalam bentuk asli (kecuali di sheet CETAK sementara).
+
+## Peran & hak akses
+
+| Peran | Masuk dengan | Hak |
+|---|---|---|
+| **Admin** | akun (peran `admin`) atau kunci admin | semua, termasuk kirim data induk |
+| **Kepala sekolah** | akun | melihat semua paket dan hasil |
+| **Wakakur** | akun | memeriksa, menerbitkan, atau mengembalikan **sumatif akhir**; melihat semua paket & hasil |
+| **Guru mapel** | akun | membuat **formatif / sumatif lingkup materi** hanya untuk mapel & kelas yang diampu (tabel MENGAJAR); menyusun & **mengajukan sumatif akhir** untuk mapel di tingkat yang diampu; melihat hasil paketnya |
+| **Wali kelas** | akun (otomatis dari KELAS) | melihat hasil semua mapel di kelas perwaliannya |
+| **Guru wali** | akun (otomatis dari SISWA) | melihat hasil murid dampingannya |
+| **Guru BK** | akun (peran `bk`) | disiapkan untuk catatan BK (berikutnya) |
+| **Pengawas** | akun guru mana pun, atau kunci pengawas | token, murid terkunci, kode buka |
+| **Orang tua** | NISN anak + PIN 6 angka | portal orang tua: anak sendiri saja |
+| **Murid** | nomor peserta / NISN + token ujian | mengerjakan ujian |
+
+### Alur sumatif akhir (SAS / SAT / SAJ)
 
 ```
-Guru (Studio)            Server (Spreadsheet)              Murid (HP/laptop)            Pengawas
-───────────────          ────────────────────              ─────────────────            ────────
-Impor Word → bank soal
-Susun paket ─ terbitkan ─► PAKET + berkas soal di Drive
-                           token baru tiap 15 menit ─────────────────────────────────► melihat token
-                                                   ◄── nomor peserta + token ── masuk
-                           SESI dibuat, soal tanpa kunci ──► mengerjakan, simpan berkala
-                                                   ◄── pindah aplikasi/tab ── terkunci
-                           kode buka dibuat ─────────────────────────────────────────► kode buka
-                                                   ◄── kode buka ── lanjut
-                           koreksi otomatis → HASIL ◄── kumpulkan
-Analisis butir (menu CBT)
+Guru pengampu mapel (tim mapel per tingkat)          Wakakur                         Murid
+──────────────────────────────────────────          ───────                         ─────
+susun paket di Studio, jenis "Sumatif akhir" ──► status DIAJUKAN (belum bisa dikerjakan)
+                                                  Periksa (pratinjau soal + kunci)
+                                ◄── Kembalikan + catatan  (status DIKEMBALIKAN, guru memperbaiki & mengajukan ulang)
+                                                  Setujui & terbitkan + jadwal ──► status TERBIT → token → ujian
 ```
 
-## Sheet
+Formatif dan sumatif lingkup materi langsung **TERBIT** oleh guru pengampu. Setiap paket mencatat **jenis**, **elemen CP**, dan **TP** yang diukur.
+
+## Portal orang tua (`ortu/`)
+
+Orang tua masuk dengan NISN anak + PIN, lalu melihat: wali kelas & guru wali, jadwal pelajaran kelas anak (per hari), agenda/kalender sekolah, hasil ujian (paket yang ditandai *Tampilkan hasil di portal orang tua*; nilai uraian muncul setelah guru mengisi skornya), dan pengumuman untuk semua/ortu/kelas/tingkat anak. Orang tua bisa mengganti PIN sendiri.
+
+## Ujian CBT
 
 | Sheet | Isi |
 |---|---|
-| `PESERTA` | Daftar murid. Kolom Kelas harus sama dengan kelas di paket (mis. `9A`). |
-| `PAKET` | Satu baris per paket: jadwal buka/tutup, token, pengaturan acak, batas pelanggaran. Kolom **Aktif** bisa diubah langsung. |
-| `SOAL` | Ringkasan soal per paket untuk diperiksa. Soal lengkap (dengan gambar & rumus) ada di folder Drive. |
-| `SESI` | Satu baris per murid per paket: status `AKTIF` / `TERKUNCI` / `SELESAI`, pelanggaran, kode buka. |
-| `JAWABAN` | Jawaban terakhir tiap sesi (JSON). |
-| `HASIL` | Skor otomatis. Isi **kolom H (Skor uraian)** untuk soal uraian; kolom Nilai menghitung ulang otomatis. |
-| `LOG` | Semua kejadian: mulai, masuk ulang, pelanggaran, buka kunci, selesai. |
-| `ANALISIS` | Dibuat lewat menu **CBT → Analisis butir**: tingkat kesukaran, daya beda, sebaran jawaban. |
+| `PAKET` | jadwal buka–tutup, token, acak, batas pelanggaran, **jenis, kode mapel, elemen CP, TP, status, pembuat, disetujui oleh, tampil ke ortu** |
+| `SOAL` | ringkasan soal per paket (soal lengkap dengan gambar & rumus di folder Drive) |
+| `SESI` | per murid per paket: `AKTIF` / `TERKUNCI` / `SELESAI`, pelanggaran, kode buka |
+| `JAWABAN` | jawaban terakhir tiap sesi |
+| `HASIL` | skor otomatis; isi **kolom H** untuk uraian, nilai menghitung ulang |
+| `LOG` | semua kejadian, termasuk paket diajukan/disetujui/dikembalikan |
 
-## Penilaian
-
-- **PG / benar–salah**: benar = skor penuh.
-- **PG kompleks**: semua benar = skor penuh; sebagian = (jumlah benar − jumlah salah pilih) ÷ jumlah kunci × skor, minimal 0.
-- **Isian**: cocok dengan salah satu kunci (huruf besar/kecil dan spasi diabaikan; angka `0,5` = `0.5`).
-- **Uraian**: dinilai guru di sheet `HASIL`.
+Penilaian: PG/benar–salah penuh atau 0; PG kompleks sebagian = (benar − salah pilih) ÷ jumlah kunci; isian cocok dengan salah satu kunci (angka `0,5` = `0.5`); uraian dinilai guru. Analisis butir lewat menu **Sekolah → CBT: analisis butir**.
 
 ## Batas dan saran
 
-- Apps Script punya batas eksekusi bersamaan. Halaman ujian menyimpan jawaban di perangkat dan mengirimnya setiap 30–50 detik (bukan per klik) agar server tidak kewalahan. Untuk ujian serentak ratusan murid, uji coba dulu dengan satu angkatan, dan sebaiknya pakai akun **Google Workspace for Education** sekolah.
-- Jangan mengurutkan atau menghapus baris `SESI`/`JAWABAN` saat ujian berlangsung.
-- Halaman web **tidak bisa memblokir** murid pindah aplikasi; halaman hanya mendeteksi, mencatat, dan mengunci. Untuk penguncian penuh di Android, lihat rencana aplikasi Android CBT di [`docs/ROADMAP.md`](../docs/ROADMAP.md).
-- Kunci admin memberi akses menerbitkan soal dan melihat hasil. Jika bocor, pakai menu **CBT → Buat kunci baru**.
+- Apps Script punya batas eksekusi bersamaan. Halaman ujian menyimpan jawaban di perangkat dan mengirim berkala (30–50 detik). Untuk ujian serentak ratusan murid, uji coba dulu dan sebaiknya pakai akun Google Workspace for Education sekolah.
+- Sesi login guru/orang tua berlaku 6 jam sejak aktivitas terakhir. Lima kali salah sandi/PIN → dikunci 10 menit.
+- Jangan mengurutkan/menghapus baris `SESI`/`JAWABAN` saat ujian berlangsung.
+- Halaman web tidak bisa memblokir pindah aplikasi; hanya mendeteksi dan mengunci. Lihat rencana aplikasi Android di [`docs/ROADMAP.md`](../docs/ROADMAP.md).
 
 ## API (untuk pengembang)
 
-`POST` ke URL `/exec` dengan body JSON (Content-Type `text/plain` agar tidak memicu CORS preflight):
+`POST` ke URL `/exec`, body JSON, Content-Type `text/plain`. Aksi yang butuh login memakai `token` (dari `login`/`loginOrtu`) atau `kunci` admin.
 
-| `aksi` | Peran | Isi |
-|---|---|---|
-| `ping` | siapa saja | versi server |
-| `masuk` | murid | `id_peserta`, `token`, `perangkat` → sesi + soal (tanpa kunci) |
-| `simpan` | murid | `sesi`, `jawaban`, `ragu` |
-| `status` | murid | `sesi` |
-| `lapor` | murid | `sesi`, `kejadian`, `jenis` (`pelanggaran`/`info`) |
-| `buka` | murid | `sesi`, `kode` |
-| `selesai` | murid | `sesi`, `jawaban` |
-| `publikasi` | admin | `kunci`, `paket`, `soal`, `paksa?` |
-| `daftarPaket`, `aturPaket`, `hasil` | admin | `kunci`, … |
-| `monitor`, `tokenBaru` | pengawas/admin | `kunci`, `id?` |
+| Kelompok | `aksi` |
+|---|---|
+| umum | `ping` |
+| murid | `masuk`, `simpan`, `status`, `lapor`, `buka`, `selesai` |
+| akun | `login`, `loginOrtu`, `saya`, `logout`, `gantiSandi` |
+| data induk | `dataSekolah` (staf), `kirimDataSekolah` (admin) |
+| CBT guru/wakakur | `publikasi`, `daftarPaket`, `paketDetail`, `setujui` (`tolak: true` untuk mengembalikan), `aturPaket`, `hasil` |
+| pengawas | `monitor`, `tokenBaru` (akun staf atau kunci pengawas) |
+| orang tua | `ortu` |

@@ -327,6 +327,7 @@ table.mxj{border-collapse:separate;border-spacing:0;font-size:12px;width:max-con
  </div>
 </div>
 <script src="data.js"></script>
+<script>/* data dari database induk sekolah (Bank Soal & CBT → Server & akun → Ambil data) menimpa data contoh */try{var o=JSON.parse(localStorage.getItem('sk-induk')||'null');if(o&&window.DATA){var v=window.DATA.versi;Object.assign(window.DATA,o);window.DATA.versi=v+(o.sinkron?' · data sekolah '+o.sinkron.slice(0,10):'')}}catch(e){}</script>
 <script src="xlsx.js"></script>
 <script src="engine.js"></script>
 <script src="matrix.js"></script>

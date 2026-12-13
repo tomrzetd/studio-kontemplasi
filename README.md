@@ -1,6 +1,6 @@
 # Studio Kontemplasi Guru
 
-Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025, Prota–Promes, dan **Kanvas RPM** untuk menyusun Rencana Pembelajaran Mendalam. Dilengkapi **bank soal & ujian CBT** (impor soal dari Word, server Google Sheets, deteksi pindah aplikasi). Berikutnya: aplikasi Android CBT, buku kerja Guru Wali, dan kanal komunikasi sekolah.
+Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025, Prota–Promes, dan **Kanvas RPM** untuk menyusun Rencana Pembelajaran Mendalam. Dilengkapi **database induk sekolah** di Google Spreadsheet (guru, mapel, kelas, siswa, jadwal, kalender, akun & peran), **bank soal & ujian CBT**, dan **portal orang tua**. Berikutnya: kanal komunikasi sekolah, buku kerja Guru Wali, dan aplikasi Android CBT.
 
 - Aplikasi web progresif (PWA), bisa dipasang di HP/laptop dan berjalan **tanpa internet**.
 - **Tanpa server** untuk fitur inti: data tersimpan di browser perangkat masing-masing.
@@ -12,7 +12,7 @@ Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025
 
 Tanda: ✅ sudah ada · 🛠️ sedang dirancang (lihat [docs/ROADMAP.md](docs/ROADMAP.md))
 
-Peran pengguna (admin sekolah, kepala sekolah, guru mapel, guru wali, guru BK, pengawas, orang tua, murid) dijelaskan di [ROADMAP → Peran pengguna](docs/ROADMAP.md#peran-pengguna).
+Peran pengguna dan hak aksesnya: [apps-script/README.md → Peran & hak akses](apps-script/README.md#peran--hak-akses).
 
 ### ✅ Perencanaan pembelajaran
 
@@ -28,6 +28,20 @@ Peran pengguna (admin sekolah, kepala sekolah, guru mapel, guru wali, guru BK, p
 | Kanvas RPM | Editor node RPM pembelajaran mendalam (memahami → mengaplikasi → merefleksi), ekspor Word `.doc` |
 | Data & cadangan | Ekspor/impor seluruh data ke satu berkas cadangan |
 
+### ✅ Database induk, akun & peran
+
+| Fitur | Keterangan |
+|---|---|
+| Database induk | Satu Google Spreadsheet: SEKOLAH, GURU, MAPEL, KELAS, SISWA, MENGAJAR, JADWAL, KALENDER, AKUN, PENGUMUMAN + tabel ujian. [Struktur & pemasangan](apps-script/README.md) |
+| Sinkron Studio | Admin mengirim data Studio ke database sekali; perangkat guru lain **mengambil data sekolah** terbaru (guru, penugasan, jadwal, kalender) |
+| Login guru & staf | Nama pengguna + sandi (dibuat admin, wajib diganti saat masuk pertama), sesi 6 jam, kunci sementara setelah 5 kali salah |
+| Peran | admin, kepala sekolah, wakakur, guru mapel, guru BK; wali kelas & guru wali terbaca otomatis dari data kelas/siswa |
+| Hak ujian | Guru membuat formatif/sumatif lingkup materi hanya untuk mapel & kelas yang diampu; **sumatif akhir** disusun tim mapel lalu **diperiksa & diterbitkan wakakur** |
+
+### ✅ Portal orang tua
+
+Halaman [`ortu/`](ortu/): masuk dengan **NISN anak + PIN**, lalu melihat wali kelas & guru wali, jadwal pelajaran anak, agenda sekolah, hasil ujian yang dibagikan guru (per TP), dan pengumuman. Orang tua bisa mengganti PIN sendiri.
+
 ### ✅ Bank soal & ujian CBT
 
 | Fitur | Keterangan |
@@ -35,12 +49,12 @@ Peran pengguna (admin sekolah, kepala sekolah, guru mapel, guru wali, guru BK, p
 | Impor soal dari Word | Baca `.docx` langsung di browser: teks berformat, **gambar**, **persamaan Equation Editor** (tampil sebagai MathML), tabel, penomoran manual atau otomatis; layar review sebelum disimpan. [Contoh format](cbt/contoh-format-soal.docx) |
 | Jenis soal | Pilihan ganda, PG kompleks, benar–salah, isian singkat, uraian; skor dan pembahasan per soal |
 | Bank soal | Tersimpan di perangkat guru, saring per mapel/kelas/bab, ubah soal, ekspor/impor JSON |
-| Paket ujian | Pilih soal, kelas peserta, durasi, jadwal buka–tutup, acak soal & pilihan, batas pelanggaran, pratinjau sebagai murid |
+| Paket ujian | Jenis (formatif, sumatif lingkup materi, SAS, SAT, SAJ), elemen CP & TP yang diukur, kelas peserta, durasi, jadwal, acak soal & pilihan, batas pelanggaran, tampil di portal orang tua, pratinjau sebagai murid |
 | Server Google Sheets | [`apps-script/Code.gs`](apps-script/Code.gs): paket, peserta, sesi, jawaban, hasil, log di Spreadsheet sekolah |
 | Token sesi | 6 karakter, berganti otomatis tiap 15 menit; token lama masih diterima 5 menit |
 | Halaman ujian murid | [`ujian/`](ujian/): satu soal per layar, navigasi nomor, ragu-ragu, ukuran huruf, timer, simpan otomatis & tetap jalan saat sinyal putus |
 | Anti-nyontek (web) | Deteksi pindah aplikasi/tab, keluar layar penuh, layar dibagi, masuk dari HP lain → ujian **terkunci** sampai pengawas memberi kode buka; melewati batas → dikumpulkan otomatis |
-| Halaman pengawas | [`ujian/pengawas.html`](ujian/pengawas.html): token aktif, murid terkunci + kode buka, progres, sinyal hilang |
+| Halaman pengawas | [`ujian/pengawas.html`](ujian/pengawas.html): masuk dengan akun guru atau kunci pengawas; token aktif, murid terkunci + kode buka, progres, sinyal hilang |
 | Koreksi & analisis | Skor otomatis, skor uraian diisi guru, analisis butir (tingkat kesukaran, daya beda, sebaran jawaban) |
 
 ### 🛠️ Aplikasi Android CBT
@@ -61,7 +75,7 @@ Mendukung tugas Guru Wali (Permendikdasmen No. 11 Tahun 2025): pendampingan akad
 
 ### 🛠️ Kanal Sekolah (berbasis web)
 
-Komunikasi komunitas sekolah dengan pola seperti **PILAR Pulse** (Supabase, opt-in, aturan akses di database).
+Komunikasi komunitas sekolah dengan pola seperti **PILAR Pulse**, memakai akun dan peran dari database induk.
 
 | Kanal | Peserta |
 |---|---|
@@ -70,15 +84,15 @@ Komunikasi komunitas sekolah dengan pola seperti **PILAR Pulse** (Supabase, opt-
 | Pesan langsung | Guru ↔ orang tua, dalam jam layanan yang diatur sekolah |
 | Pengumuman sekolah | Kepala sekolah/operator ke semua |
 
-Orang tua bergabung lewat **kode undangan** dari guru wali. Tidak ada daftar publik, dan admin sekolah bisa memoderasi.
+Akun dan peran memakai database induk yang sudah ada (orang tua masuk dengan NISN + PIN). Tidak ada daftar publik, dan admin sekolah bisa memoderasi.
 
-## Memakai CBT
+## Memakai server sekolah & CBT
 
-1. Pasang server sekali: ikuti [apps-script/README.md](apps-script/README.md) (Spreadsheet baru → tempel `Code.gs` → Siapkan sistem → Deploy web app).
-2. Di Studio, menu **Bank Soal & CBT → Server**: isi URL `/exec` dan kunci admin.
-3. **Impor dari Word** → periksa → simpan ke bank → pilih soal → **Buat paket** → **Terbitkan**.
-4. Bagikan tautan ujian ke murid dan tautan pengawas ke guru pengawas.
-5. Setelah ujian: nilai uraian di sheet `HASIL`, lalu **CBT → Analisis butir**.
+1. Pasang server sekali: ikuti [apps-script/README.md](apps-script/README.md) (Spreadsheet baru → tempel `Code.gs` → menu **Sekolah → Siapkan** → Deploy web app → admin kirim data Studio → buat akun guru & PIN orang tua).
+2. Guru: **Bank Soal & CBT → ③ Server & akun** → isi URL → masuk dengan akunnya → **Ambil data dari database**.
+3. **Impor dari Word** → periksa → simpan ke bank → pilih soal → **Buat paket** (pilih jenis, elemen CP, TP) → **Terbitkan** (formatif) atau **Ajukan ke wakakur** (sumatif akhir).
+4. Bagikan tautan ujian ke murid, tautan pengawas ke guru pengawas, dan tautan portal ke orang tua.
+5. Setelah ujian: nilai uraian di sheet `HASIL`, lalu **Sekolah → CBT: analisis butir**.
 
 > Bank soal tersimpan di perangkat guru. Gunakan tombol **Ekspor bank** untuk cadangan atau berbagi ke rekan.
 
@@ -121,7 +135,8 @@ cbt.js                 menu Bank Soal & CBT (sisi guru)
 cbt/docx-soal.js       pembaca soal Word (.docx) → HTML + MathML
 cbt/contoh-format-soal.docx   contoh format soal
 ujian/                 halaman ujian murid & halaman pengawas
-apps-script/           server CBT (Google Apps Script) + panduan pasang
+ortu/                  portal orang tua
+apps-script/           server sekolah: database induk + akun + CBT (Google Apps Script)
 docs/ROADMAP.md        peran pengguna, Android CBT, Guru Wali, Kanal Sekolah
 ```
 
@@ -129,7 +144,7 @@ docs/ROADMAP.md        peran pengguna, Android CBT, Guru Wali, Kanal Sekolah
 
 - Fitur inti tidak mengirim data ke mana pun.
 - Repo ini tidak berisi data murid, NIP, atau nama guru asli. Daftar peserta contoh di `Code.gs` sepenuhnya fiktif.
-- Fitur yang butuh server (CBT, Kanal Sekolah) memakai Spreadsheet/proyek Supabase **milik sekolah sendiri**. Kunci rahasia tidak pernah ditaruh di berkas yang dibuka browser.
+- Fitur yang butuh server (database induk, CBT, portal orang tua) memakai Spreadsheet **milik sekolah sendiri**. Sandi & PIN disimpan sebagai hash; kunci rahasia tidak pernah ditaruh di berkas yang dibuka browser.
 
 ## Dukung pengembang
 

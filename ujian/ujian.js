@@ -79,7 +79,7 @@
       ${msg ? `<div class="err" role="alert">${esc(msg)}</div>` : ''}
       <form id="f" autocomplete="off">
         ${needApi ? `<div class="fld"><label for="ap">Alamat server ujian</label><input class="inp" id="ap" placeholder="https://script.google.com/macros/s/…/exec" required></div>` : ''}
-        <div class="fld"><label for="np">Nomor peserta</label><input class="inp" id="np" inputmode="text" autocapitalize="characters" placeholder="contoh: 9A-07" value="${esc(LS.get('np') || '')}" required ${PREVIEW ? 'value="PRATINJAU" readonly' : ''}></div>
+        <div class="fld"><label for="np">Nomor peserta atau NISN</label><input class="inp" id="np" inputmode="text" autocapitalize="characters" placeholder="contoh: 9A-07 atau 0099010071" value="${esc(LS.get('np') || '')}" required ${PREVIEW ? 'value="PRATINJAU" readonly' : ''}></div>
         <div class="fld"><label for="tk">Token</label><input class="inp token" id="tk" maxlength="6" autocapitalize="characters" placeholder="••••••" ${PREVIEW ? 'value="PREVIEW" readonly' : 'required'}></div>
         <button class="btn pri full" id="go">Masuk</button>
       </form></div>

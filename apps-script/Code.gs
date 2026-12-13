@@ -1,26 +1,38 @@
 /**
- * Studio Kontemplasi · CBT (Computer Based Test) — backend Google Apps Script
- * ---------------------------------------------------------------------------
- * Pasang pada SPREADSHEET BARU milik sekolah/guru (Extensions → Apps Script),
- * tempel berkas ini sebagai Code.gs, lalu jalankan menu CBT → 1. Siapkan sistem.
- * Setelah itu: Deploy → New deployment → Web app → Execute as: Me,
- * Who has access: Anyone. Salin URL /exec ke Studio (menu Bank Soal & CBT → Server).
+ * Studio Kontemplasi · SERVER SEKOLAH (database induk + CBT) — Google Apps Script
+ * -------------------------------------------------------------------------------
+ * Satu Google Spreadsheet menjadi database induk sekolah:
+ *   SEKOLAH · GURU · MAPEL · KELAS · SISWA · MENGAJAR · JADWAL · KALENDER · AKUN · PENGUMUMAN
+ *   + ujian CBT: PAKET · SOAL · SESI · JAWABAN · HASIL · LOG
  *
- * Data peserta bawaan (PESERTA_DEMO) sepenuhnya FIKTIF untuk uji coba.
- * Ganti isi sheet PESERTA dengan data sekolah sebelum ujian sungguhan.
+ * Pasang pada SPREADSHEET BARU (Extensions → Apps Script), tempel berkas ini sebagai Code.gs,
+ * lalu menu Sekolah → 1. Siapkan / perbarui sistem. Deploy → Web app (Execute as: Me, Who has access: Anyone).
+ * Spreadsheet server CBT versi 0.4 bisa langsung ditingkatkan: tempel kode baru lalu jalankan menu 1 lagi.
  *
- * Lisensi MIT — bagian dari https://github.com/tomrzetd/studio-kontemplasi
+ * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
+ * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.4.0';
+const VERSI = '0.5.0';
 const SH = {
-  peserta: 'PESERTA', paket: 'PAKET', soal: 'SOAL', sesi: 'SESI',
-  jawaban: 'JAWABAN', hasil: 'HASIL', log: 'LOG', analisis: 'ANALISIS'
+  sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
+  jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
+  paket: 'PAKET', soal: 'SOAL', sesi: 'SESI', jawaban: 'JAWABAN', hasil: 'HASIL', log: 'LOG', analisis: 'ANALISIS'
 };
 const HEAD = {
-  PESERTA: ['ID peserta', 'Nama', 'Kelas', 'No. absen'],
+  SEKOLAH: ['Kunci', 'Nilai', 'Keterangan'],
+  GURU: ['Kode', 'Nama', 'NIP', 'Golongan', 'Tugas tambahan', 'Peran', 'Aktif'],
+  MAPEL: ['ID', 'Nama', 'Singkat', 'JP/minggu', 'Kode CP'],
+  KELAS: ['Kelas', 'Tingkat', 'Wali kelas (kode guru)'],
+  SISWA: ['ID siswa', 'NISN', 'Nama', 'L/P', 'Kelas', 'No. absen', 'Guru wali (kode guru)', 'Aktif'],
+  MENGAJAR: ['Kode guru', 'Mapel', 'Kelas'],
+  JADWAL: ['Hari', 'Jam ke', 'Mulai', 'Selesai', 'Jenis', 'Kelas', 'Mapel', 'Kode guru', 'Label'],
+  KALENDER: ['ID', 'Mulai', 'Selesai', 'Jenis', 'Keterangan', 'Tingkat'],
+  AKUN: ['Username', 'Jenis akun', 'Ref', 'Hash', 'Salt', 'Wajib ganti', 'Aktif', 'Terakhir masuk'],
+  PENGUMUMAN: ['Tanggal', 'Judul', 'Isi', 'Untuk', 'Oleh', 'Aktif'],
   PAKET: ['ID paket', 'Judul', 'Mapel', 'Kelas', 'Durasi (menit)', 'Dibuka', 'Ditutup', 'Acak soal', 'Acak opsi',
     'Maks. pelanggaran', 'Tampilkan nilai', 'Aktif', 'Token', 'Token sebelumnya', 'Token diganti', 'Jumlah soal',
-    'Maks. objektif', 'Maks. uraian', 'File soal lengkap', 'File soal murid', 'Diperbarui', 'Guru'],
+    'Maks. objektif', 'Maks. uraian', 'File soal lengkap', 'File soal murid', 'Diperbarui', 'Guru',
+    'Jenis', 'Kode mapel', 'Elemen CP', 'TP', 'Status', 'Pembuat', 'Disetujui oleh', 'Tampil ke ortu'],
   SOAL: ['ID paket', 'No', 'ID soal', 'Jenis', 'Skor', 'Kunci', 'Teks (ringkas)'],
   SESI: ['ID sesi', 'ID paket', 'ID peserta', 'Nama', 'Kelas', 'Status', 'Mulai', 'Terakhir aktif', 'Batas waktu',
     'Pelanggaran', 'Kode buka', 'Alasan kunci', 'Terjawab', 'Jumlah soal', 'Perangkat', 'Masuk ke-', 'Selesai'],
@@ -29,10 +41,15 @@ const HEAD = {
     'Skor uraian (isi guru)', 'Maks. uraian', 'Nilai', 'Benar', 'Salah', 'Kosong', 'Pelanggaran', 'Rincian (JSON)', 'ID sesi'],
   LOG: ['Waktu', 'ID sesi', 'ID peserta', 'Kelas', 'ID paket', 'Kejadian', 'Rincian']
 };
+/* Jenis ujian. Sumatif akhir (SAS/SAT/SAJ) disusun tim mapel dan diterbitkan wakakur/admin. */
+const JENIS_UJIAN = { formatif: 'Formatif', slm: 'Sumatif lingkup materi', sas: 'Sumatif akhir semester', sat: 'Sumatif akhir tahun', saj: 'Sumatif akhir jenjang' };
+const SUMATIF_AKHIR = ['sas', 'sat', 'saj'];
+/* Peran staf (kolom GURU.Peran, boleh lebih dari satu, pisahkan koma). Wali kelas & guru wali dibaca dari KELAS dan SISWA. */
+const PERAN = ['admin', 'kepsek', 'wakakur', 'guru', 'bk'];
 const ROTASI_MENIT_BAWAAN = 15;   // token berganti tiap 15 menit (1, 5, 10, 15, atau 30)
 const MASA_TENGGANG_TOKEN = 5;    // token lama masih diterima 5 menit setelah diganti
 const ABJAD_TOKEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PESERTA_DEMO = [
+const SISWA_DEMO = [ // [ID siswa, Nama, Kelas, No. absen] — fiktif
 ['8A-01','Amara Arunika Ramadani','8A',1], ['8A-02','Anara Ananta Arimbawa','8A',2], ['8A-03','Anara Mutiara Ningsih','8A',3],
 ['8A-04','Arka Aditama Mardika','8A',4], ['8A-05','Aruna Wicaksana Ramadani','8A',5], ['8A-06','Banyu Mandala Nawasena','8A',6],
 ['8A-07','Bima Raharja Widyatama','8A',7], ['8A-08','Biru Raharja Santosa','8A',8], ['8A-09','Cakra Ardiansyah Sembada','8A',9],
@@ -127,27 +144,39 @@ const PESERTA_DEMO = [
 
 /* ============================ MENU & PENYIAPAN ============================ */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('CBT')
-    .addItem('1. Siapkan sistem', 'siapkanSistem')
+  SpreadsheetApp.getUi().createMenu('Sekolah')
+    .addItem('1. Siapkan / perbarui sistem', 'siapkanSistem')
     .addItem('2. Tampilkan kunci admin & pengawas', 'tampilkanKunci')
     .addSeparator()
-    .addItem('Ganti token semua paket aktif sekarang', 'rotasiTokenSekarang')
-    .addItem('Analisis butir (pilih paket)', 'menuAnalisis')
-    .addItem('Selesaikan sesi yang lewat waktu', 'tutupSesiKedaluwarsa')
+    .addItem('Buat akun guru & staf yang belum punya', 'buatAkunGuru')
+    .addItem('Buat PIN orang tua (semua siswa yang belum punya)', 'buatPinOrtu')
+    .addItem('Reset sandi/PIN baris AKUN terpilih', 'resetAkunTerpilih')
+    .addItem('Isi otomatis wali kelas & guru wali yang kosong', 'isiWaliOtomatis')
     .addSeparator()
-    .addItem('Buat kunci baru (kunci lama tidak berlaku)', 'buatKunciBaru')
+    .addItem('CBT: ganti token paket aktif sekarang', 'rotasiTokenSekarang')
+    .addItem('CBT: analisis butir (pilih paket)', 'menuAnalisis')
+    .addItem('CBT: selesaikan sesi yang lewat waktu', 'tutupSesiKedaluwarsa')
+    .addSeparator()
+    .addItem('Buat kunci admin/pengawas baru', 'buatKunciBaru')
     .addToUi();
 }
+
+/* NISN fiktif untuk data contoh: 009 + tingkat + urut kelas + absen + 1 */
+function nisnDemo_(id) { const m = String(id).match(/^(\d)([A-Z])-(\d+)$/); if (!m) return ''; return '009' + m[1] + String(m[2].charCodeAt(0) - 64).padStart(2, '0') + String(+m[3]).padStart(3, '0') + '1'; }
 
 function siapkanSistem() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  const catatan = [];
   try {
+    // periksa struktur; sheet versi lama (kolom lebih sedikit) diperluas otomatis
     for (const [name, headers] of Object.entries(HEAD)) {
       const sh = ss.getSheetByName(name);
       if (sh && sh.getLastRow() > 0) {
         const cur = sh.getRange(1, 1, 1, headers.length).getDisplayValues()[0];
-        if (headers.some((h, i) => h !== cur[i])) throw new Error('Sheet ' + name + ' sudah ada dengan kolom berbeda. Pakai spreadsheet baru atau ganti nama sheet lama.');
+        const n = cur.filter(Boolean).length;
+        if (headers.slice(0, n).some((h, i) => h !== cur[i])) throw new Error('Sheet ' + name + ' sudah ada dengan kolom berbeda. Ganti nama sheet lama itu dulu.');
+        if (n < headers.length) { sh.getRange(1, n + 1, 1, headers.length - n).setValues([headers.slice(n)]).setBackground('#1f3d8f').setFontColor('#ffffff').setFontWeight('bold'); catatan.push(name + ': kolom baru ditambahkan'); }
       }
     }
     for (const [name, headers] of Object.entries(HEAD)) {
@@ -157,9 +186,23 @@ function siapkanSistem() {
         sh.setFrozenRows(1);
       }
     }
-    const p = ss.getSheetByName(SH.peserta);
-    if (p.getLastRow() === 1) p.getRange(2, 1, PESERTA_DEMO.length, 4).setValues(PESERTA_DEMO);
-    const h = ss.getSheetByName(SH.hasil); h.getRange('H:H').setBackground('#fff7d6');
+    // pindahkan PESERTA (server CBT 0.4) → SISWA
+    const lama = ss.getSheetByName('PESERTA'), siswa = ss.getSheetByName(SH.siswa);
+    if (lama && lama.getLastRow() > 1 && siswa.getLastRow() === 1) {
+      const v = lama.getRange(2, 1, lama.getLastRow() - 1, 4).getValues().filter(r => r[0]);
+      siswa.getRange(2, 1, v.length, 8).setValues(v.map(r => [String(r[0]), nisnDemo_(r[0]), r[1], '', String(r[2]).toUpperCase(), r[3], '', true]));
+      lama.setName('PESERTA_LAMA'); catatan.push(v.length + ' peserta dipindah ke SISWA');
+    }
+    if (siswa.getLastRow() === 1) {
+      siswa.getRange(2, 1, SISWA_DEMO.length, 8).setValues(SISWA_DEMO.map(r => [r[0], nisnDemo_(r[0]), r[1], '', r[2], r[3], '', true]));
+      catatan.push(SISWA_DEMO.length + ' siswa contoh (fiktif) dimasukkan');
+    }
+    siswa.getRange('B:B').setNumberFormat('@');
+    const sek = ss.getSheetByName(SH.sekolah);
+    if (sek.getLastRow() === 1) sek.getRange(2, 1, 11, 3).setValues([
+      ['nama', ss.getName(), 'Nama sekolah'], ['npsn', '', ''], ['alamat', '', ''], ['kota', '', 'Untuk tanda tangan'], ['telp', '', ''], ['email', '', ''],
+      ['dinas', '', 'Baris kop surat'], ['kepala_nama', '', ''], ['kepala_nip', '', ''], ['tahun_ajaran', '2026/2027', ''], ['semester', 'Ganjil', 'Ganjil / Genap']]);
+    ss.getSheetByName(SH.hasil).getRange('H:H').setBackground('#fff7d6');
     const props = PropertiesService.getScriptProperties();
     if (!props.getProperty('KUNCI_ADMIN')) props.setProperty('KUNCI_ADMIN', acak_(20));
     if (!props.getProperty('KUNCI_PENGAWAS')) props.setProperty('KUNCI_PENGAWAS', acak_(12));
@@ -169,16 +212,18 @@ function siapkanSistem() {
       ScriptApp.newTrigger('rotasiToken').timeBased().everyMinutes(+props.getProperty('ROTASI_MENIT')).create();
     }
     const sheet1 = ss.getSheetByName('Sheet1'); if (sheet1 && sheet1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet1);
+    cache_().remove('peserta'); cache_().remove('master');
   } finally { lock.releaseLock(); }
-  SpreadsheetApp.getUi().alert('Sistem CBT siap.\n\nLangkah berikutnya: Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone). Lalu buka menu CBT → 2 untuk melihat kunci admin & pengawas.');
+  SpreadsheetApp.getUi().alert('Sistem siap (server v' + VERSI + ').\n' + (catatan.length ? '\n• ' + catatan.join('\n• ') + '\n' : '') +
+    '\nLangkah berikutnya:\n1. Dari Studio (admin): Bank Soal & CBT → Server & akun → "Kirim data Studio ke database".\n2. Menu Sekolah → Buat akun guru & staf, lalu Buat PIN orang tua.\n3. Deploy → Manage deployments → Edit → Version: New version (jika kode diperbarui).');
 }
 
 function tampilkanKunci() {
   const p = PropertiesService.getScriptProperties();
-  SpreadsheetApp.getUi().alert('Kunci CBT',
-    'Kunci ADMIN (untuk Studio, rahasiakan):\n' + p.getProperty('KUNCI_ADMIN') +
-    '\n\nKunci PENGAWAS (untuk halaman pengawas):\n' + p.getProperty('KUNCI_PENGAWAS') +
-    '\n\nURL web app: ' + (ScriptApp.getService().getUrl() || '(belum di-deploy)'), SpreadsheetApp.getUi().ButtonSet.OK);
+  SpreadsheetApp.getUi().alert('Kunci server',
+    'Kunci ADMIN (darurat/pemasangan, rahasiakan):\n' + p.getProperty('KUNCI_ADMIN') +
+    '\n\nKunci PENGAWAS (halaman pengawas tanpa akun):\n' + p.getProperty('KUNCI_PENGAWAS') +
+    '\n\nURL web app: salin dari Deploy → Manage deployments (URL berakhiran /exec, tanpa /a/nama-domain/).', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 function buatKunciBaru() {
@@ -253,7 +298,11 @@ function peserta_() {
   const c = cache_().get('peserta');
   if (c) return JSON.parse(c);
   const m = {};
-  rows_(SH.peserta).forEach(r => { if (r[0]) m[String(r[0]).trim().toUpperCase()] = { id: String(r[0]).trim(), nama: String(r[1]).trim(), kelas: String(r[2]).trim().toUpperCase() }; });
+  rows_(SH.siswa).forEach(r => {
+    if (!r[0] || (r[7] !== '' && !bool_(r[7]))) return;
+    const o = { id: String(r[0]).trim(), nisn: String(r[1] || '').trim(), nama: String(r[2]).trim(), kelas: String(r[4]).trim().toUpperCase(), wali: String(r[6] || '') };
+    m[o.id.toUpperCase()] = o; if (o.nisn) m[o.nisn] = o;
+  });
   try { cache_().put('peserta', JSON.stringify(m), 600); } catch (e) { }
   return m;
 }
@@ -267,11 +316,13 @@ function paketSemua_() {
     tampilkanNilai: bool_(r[I['Tampilkan nilai']]), aktif: bool_(r[I['Aktif']]),
     token: String(r[I['Token']] || ''), tokenLama: String(r[I['Token sebelumnya']] || ''), tokenGanti: tgl_(r[I['Token diganti']]),
     jumlah: +r[I['Jumlah soal']] || 0, maksObj: +r[I['Maks. objektif']] || 0, maksUraian: +r[I['Maks. uraian']] || 0,
-    fileLengkap: String(r[I['File soal lengkap']] || ''), fileMurid: String(r[I['File soal murid']] || ''), guru: r[I['Guru']]
+    fileLengkap: String(r[I['File soal lengkap']] || ''), fileMurid: String(r[I['File soal murid']] || ''), guru: r[I['Guru']],
+    jenis: String(r[I['Jenis']] || 'formatif'), kodeMapel: String(r[I['Kode mapel']] || ''), elemen: r[I['Elemen CP']] || '', tp: r[I['TP']] || '',
+    status: String(r[I['Status']] || 'TERBIT'), pembuat: String(r[I['Pembuat']] || ''), disetujui: String(r[I['Disetujui oleh']] || ''), tampilOrtu: r[I['Tampil ke ortu']] === '' ? true : bool_(r[I['Tampil ke ortu']])
   })).filter(p => p.id);
 }
 function paketById_(id) { return paketSemua_().find(p => p.id === id) || null; }
-function dibukaSekarang_(p, now) { return p.aktif && (!p.dibuka || now >= p.dibuka) && (!p.ditutup || now <= p.ditutup); }
+function dibukaSekarang_(p, now) { return p.aktif && p.status === 'TERBIT' && (!p.dibuka || now >= p.dibuka) && (!p.ditutup || now <= p.ditutup); }
 function tokenSah_(p, token, now) {
   token = String(token || '').trim().toUpperCase(); if (!token) return false;
   if (token === p.token.toUpperCase()) return true;
@@ -335,16 +386,26 @@ function doPost(e) {
     if (!f) return keluar_({ ok: false, pesan: 'Aksi tidak dikenal.' });
     return keluar_(f(body));
   } catch (err) {
-    return keluar_({ ok: false, pesan: String(err && err.message || err) });
+    const msg = String(err && err.message || err);
+    if (msg === 'PERLU_LOGIN') return keluar_({ ok: false, perluLogin: true, pesan: 'Sesi berakhir. Silakan masuk lagi.' });
+    return keluar_({ ok: false, pesan: msg });
   }
 }
 function keluar_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 const AKSI = {
-  ping: () => ({ ok: true, versi: VERSI, sekolah: ss_().getName(), waktu: new Date().toISOString() }),
+  ping: () => ({ ok: true, versi: VERSI, sekolah: sekolahKV_().nama || ss_().getName(), waktu: new Date().toISOString() }),
+  // murid (CBT)
   masuk: aksiMasuk_, simpan: aksiSimpan_, lapor: aksiLapor_, buka: aksiBuka_, selesai: aksiSelesai_, status: aksiStatus_,
-  publikasi: aksiPublikasi_, daftarPaket: aksiDaftarPaket_, aturPaket: aksiAturPaket_, tokenBaru: aksiTokenBaru_,
-  monitor: aksiMonitor_, hasil: aksiHasil_
+  // akun
+  login: aksiLogin_, loginOrtu: aksiLoginOrtu_, saya: aksiSaya_, logout: aksiLogout_, gantiSandi: aksiGantiSandi_,
+  // data induk
+  dataSekolah: aksiDataSekolah_, kirimDataSekolah: aksiKirimDataSekolah_,
+  // guru / wakakur / pengawas
+  publikasi: aksiPublikasi_, daftarPaket: aksiDaftarPaket_, paketDetail: aksiPaketDetail_, setujui: aksiSetujui_, aturPaket: aksiAturPaket_,
+  tokenBaru: aksiTokenBaru_, monitor: aksiMonitor_, hasil: aksiHasil_,
+  // orang tua
+  ortu: aksiOrtu_
 };
 
 /* ---------- murid ---------- */
@@ -490,16 +551,271 @@ function selesaikan_(r, row, jaw, ragu, alasan, now) {
 }
 
 /* ---------- guru / admin ---------- */
+function polos_(html) { return String(html || '').replace(/<math[\s\S]*?<\/math>/g, '[rumus]').replace(/<img[^>]*>/g, '[gambar]').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
+
+function gantiToken_(p, now) {
+  const I = idx_('PAKET'); const row = bacaBaris_(SH.paket, p.row);
+  row[I['Token sebelumnya']] = row[I['Token']]; row[I['Token']] = tokenBaru_(); row[I['Token diganti']] = now;
+  tulisBaris_(SH.paket, p.row, row); return row[I['Token']];
+}
+
+/* ============================ AKUN & PERAN ============================ */
+function hash_(pw, salt) {
+  let h = '';
+  for (let i = 0; i < 100; i++) h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + h + pw, Utilities.Charset.UTF_8));
+  return h;
+}
+function akun_() {
+  const I = idx_('AKUN');
+  return rows_(SH.akun).map((r, i) => ({ row: i + 2, username: String(r[I['Username']]).trim(), jenis: String(r[I['Jenis akun']]), ref: String(r[I['Ref']]), hash: String(r[I['Hash']]), salt: String(r[I['Salt']]), wajibGanti: bool_(r[I['Wajib ganti']]), aktif: r[I['Aktif']] === '' || bool_(r[I['Aktif']]) })).filter(a => a.username);
+}
+function master_() {
+  const c = cache_().get('master'); if (c) return JSON.parse(c);
+  const guru = rows_(SH.guru).filter(r => r[0] !== '').map(r => ({ kode: String(r[0]), nama: String(r[1]), nip: String(r[2] || ''), gol: String(r[3] || ''), tugas: String(r[4] || ''), peran: String(r[5] || 'guru').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), aktif: r[6] === '' || bool_(r[6]) }));
+  const mapel = rows_(SH.mapel).filter(r => r[0]).map(r => ({ id: String(r[0]), nama: String(r[1]), singkat: String(r[2] || ''), jp: +r[3] || 0, cp: String(r[4] || r[0]) }));
+  const kelas = rows_(SH.kelas).filter(r => r[0]).map(r => ({ kelas: String(r[0]).toUpperCase(), tingkat: String(r[1] || String(r[0])[0]), wali: String(r[2] || '') }));
+  const mengajar = rows_(SH.mengajar).filter(r => r[0] !== '').map(r => ({ kode: String(r[0]), mapel: String(r[1]), kelas: String(r[2]).toUpperCase() }));
+  const m = { guru, mapel, kelas, mengajar };
+  try { cache_().put('master', JSON.stringify(m), 300); } catch (e) { }
+  return m;
+}
+function profilStaf_(akun) {
+  const M = master_(), g = M.guru.find(x => x.kode === akun.ref);
+  if (!g) return null;
+  const peran = new Set(g.peran);
+  const mengajar = M.mengajar.filter(x => x.kode === g.kode);
+  if (mengajar.length) peran.add('guru');
+  const kelasWali = M.kelas.filter(k => k.wali === g.kode).map(k => k.kelas);
+  if (kelasWali.length) peran.add('walikelas');
+  const dampingan = rows_(SH.siswa).filter(r => String(r[6]) === g.kode).length;
+  if (dampingan) peran.add('guruwali');
+  const ajar = {}; mengajar.forEach(x => (ajar[x.mapel] = ajar[x.mapel] || []).push(x.kelas));
+  return { jenis: 'staf', username: akun.username, kode: g.kode, nama: g.nama, tugas: g.tugas, peran: [...peran], ajar: Object.entries(ajar).map(([mapel, kelas]) => ({ mapel, kelas: kelas.sort() })), kelasWali, dampingan, wajibGanti: akun.wajibGanti };
+}
+function profilOrtu_(akun) {
+  const ps = peserta_()[String(akun.ref).toUpperCase()]; if (!ps) return null;
+  return { jenis: 'ortu', username: akun.username, siswa: ps.id, nama: ps.nama, kelas: ps.kelas, wajibGanti: akun.wajibGanti, peran: ['ortu'] };
+}
+function bukaSesiLogin_(akun) {
+  const token = acak_(40);
+  cache_().put('login:' + token, JSON.stringify({ u: akun.username, j: akun.jenis, r: akun.ref }), 21600);
+  try { sheet_(SH.akun).getRange(akun.row, idx_('AKUN')['Terakhir masuk'] + 1).setValue(new Date()); } catch (e) { }
+  return token;
+}
+function cekGagal_(key) { const n = +(cache_().get('gagal:' + key) || 0); if (n >= 5) throw new Error('Terlalu banyak percobaan salah. Coba lagi 10 menit lagi.'); return n; }
+function catatGagal_(key, n) { cache_().put('gagal:' + key, String(n + 1), 600); }
+function aksiLogin_(b) {
+  const u = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
+  if (!u || !pw) return { ok: false, pesan: 'Isi nama pengguna dan kata sandi.' };
+  const n = cekGagal_('s:' + u);
+  const a = akun_().find(x => x.jenis === 'staf' && x.username.toLowerCase() === u && x.aktif);
+  if (!a || hash_(pw, a.salt) !== a.hash) { catatGagal_('s:' + u, n); return { ok: false, pesan: 'Nama pengguna atau kata sandi salah.' }; }
+  const prof = profilStaf_(a); if (!prof) return { ok: false, pesan: 'Akun ini tidak tertaut ke data guru yang aktif.' };
+  return { ok: true, token: bukaSesiLogin_(a), profil: prof };
+}
+function aksiLoginOrtu_(b) {
+  const nisn = String(b.nisn || '').replace(/\D/g, ''), pin = String(b.pin || '').trim();
+  if (!nisn || !pin) return { ok: false, pesan: 'Isi NISN anak dan PIN.' };
+  const n = cekGagal_('o:' + nisn);
+  const a = akun_().find(x => x.jenis === 'ortu' && x.username === nisn && x.aktif);
+  if (!a || hash_(pin, a.salt) !== a.hash) { catatGagal_('o:' + nisn, n); return { ok: false, pesan: 'NISN atau PIN salah. Minta PIN ke wali kelas.' }; }
+  const prof = profilOrtu_(a); if (!prof) return { ok: false, pesan: 'Data siswa tidak ditemukan/aktif.' };
+  return { ok: true, token: bukaSesiLogin_(a), profil: prof };
+}
+/* konteks pemanggil: kunci admin, atau token login */
+function ctx_(b, wajib) {
+  if (b.kunci && kunciCocok_('admin', b.kunci)) return { jenis: 'kunci', username: 'admin-kunci', nama: 'Admin (kunci)', peran: ['admin'], ajar: [], kelasWali: [] };
+  if (b.token) {
+    const raw = cache_().get('login:' + b.token);
+    if (raw) {
+      const s = JSON.parse(raw); cache_().put('login:' + b.token, raw, 21600);
+      const a = akun_().find(x => x.username === s.u && x.jenis === s.j && x.aktif);
+      const p = a && (a.jenis === 'ortu' ? profilOrtu_(a) : profilStaf_(a));
+      if (p) return p;
+    }
+  }
+  if (wajib) throw new Error('PERLU_LOGIN');
+  return null;
+}
+const punya_ = (c, ...peran) => !!c && (c.peran.includes('admin') || peran.some(p => c.peran.includes(p)));
+function aksiSaya_(b) { const c = ctx_(b, true); return { ok: true, profil: c }; }
+function aksiLogout_(b) { if (b.token) cache_().remove('login:' + b.token); return { ok: true }; }
+function aksiGantiSandi_(b) {
+  const c = ctx_(b, true); if (c.jenis === 'kunci') return { ok: false, pesan: 'Masuk dengan akun dulu.' };
+  const a = akun_().find(x => x.username === c.username && x.jenis === c.jenis);
+  if (!a || hash_(String(b.lama || ''), a.salt) !== a.hash) return { ok: false, pesan: 'Sandi/PIN lama salah.' };
+  const baru = String(b.baru || '');
+  if (c.jenis === 'ortu' ? !/^\d{6}$/.test(baru) : baru.length < 8) return { ok: false, pesan: c.jenis === 'ortu' ? 'PIN baru harus 6 angka.' : 'Sandi baru minimal 8 karakter.' };
+  return denganKunci_(() => {
+    const salt = acak_(16), I = idx_('AKUN'), row = bacaBaris_(SH.akun, a.row);
+    row[I['Hash']] = hash_(baru, salt); row[I['Salt']] = salt; row[I['Wajib ganti']] = false;
+    tulisBaris_(SH.akun, a.row, row); return { ok: true };
+  });
+}
+
+/* ---------- menu pembuatan akun ---------- */
+function tulisCetak_(nama, header, rows, catatan) {
+  const ss = ss_(); let sh = ss.getSheetByName(nama); if (!sh) sh = ss.insertSheet(nama); sh.clear();
+  sh.getRange(1, 1).setValue(catatan).setFontWeight('bold').setFontColor('#b42318');
+  sh.getRange(3, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#1f3d8f').setFontColor('#ffffff');
+  if (rows.length) sh.getRange(4, 1, rows.length, header.length).setNumberFormat('@').setValues(rows);
+  ss.setActiveSheet(sh);
+}
+function buatAkunGuru() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000); let out = [];
+  try {
+    const M = master_(), ada = akun_(), dipakai = new Set(ada.map(a => a.username.toLowerCase()));
+    const sudah = new Set(ada.filter(a => a.jenis === 'staf').map(a => a.ref));
+    M.guru.filter(g => g.aktif && !sudah.has(g.kode)).forEach(g => {
+      let u = g.nip.replace(/\D/g, '').length >= 9 ? g.nip.replace(/\D/g, '') : 'guru' + String(g.kode).padStart(2, '0');
+      while (dipakai.has(u.toLowerCase())) u += 'x'; dipakai.add(u.toLowerCase());
+      const pw = acak_(8, 'abcdefghjkmnpqrstuvwxyz23456789'), salt = acak_(16);
+      sheet_(SH.akun).appendRow([u, 'staf', g.kode, hash_(pw, salt), salt, true, true, '']);
+      out.push([g.kode, g.nama, u, pw]);
+    });
+  } finally { lock.releaseLock(); }
+  tulisCetak_('CETAK_AKUN', ['Kode', 'Nama', 'Nama pengguna', 'Sandi awal'], out, 'Bagikan ke masing-masing guru, lalu HAPUS sheet ini. Sandi wajib diganti saat masuk pertama.');
+  SpreadsheetApp.getUi().alert(out.length + ' akun dibuat. Lihat sheet CETAK_AKUN.');
+}
+function buatPinOrtu() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000); let out = [];
+  try {
+    const ada = akun_(), sudah = new Set(ada.filter(a => a.jenis === 'ortu').map(a => a.username));
+    const sis = rows_(SH.siswa).filter(r => r[0] && r[1] && (r[7] === '' || bool_(r[7]))).sort((a, b) => String(a[4]).localeCompare(String(b[4])) || (+a[5]) - (+b[5]));
+    const add = [];
+    sis.forEach(r => {
+      const nisn = String(r[1]).replace(/\D/g, ''); if (!nisn || sudah.has(nisn)) return;
+      const pin = String(Math.floor(100000 + Math.random() * 900000)), salt = acak_(16);
+      add.push([nisn, 'ortu', String(r[0]), hash_(pin, salt), salt, false, true, '']); out.push([r[4], r[5], r[2], nisn, pin]);
+    });
+    if (add.length) { const s = sheet_(SH.akun); s.getRange(s.getLastRow() + 1, 1, add.length, add[0].length).setValues(add); }
+  } finally { lock.releaseLock(); }
+  tulisCetak_('CETAK_PIN', ['Kelas', 'No', 'Nama siswa', 'NISN', 'PIN orang tua'], out, 'Cetak/bagikan per kelas lewat wali kelas, lalu HAPUS sheet ini. Orang tua masuk di halaman ortu/ dengan NISN + PIN.');
+  SpreadsheetApp.getUi().alert(out.length + ' PIN orang tua dibuat. Lihat sheet CETAK_PIN.');
+}
+function resetAkunTerpilih() {
+  const ui = SpreadsheetApp.getUi(), sh = ss_().getActiveSheet(), r = ss_().getActiveRange().getRow();
+  if (sh.getName() !== SH.akun || r < 2) return ui.alert('Pilih satu baris di sheet AKUN dulu.');
+  const I = idx_('AKUN'), row = bacaBaris_(SH.akun, r), ortu = row[I['Jenis akun']] === 'ortu';
+  const baru = ortu ? String(Math.floor(100000 + Math.random() * 900000)) : acak_(8, 'abcdefghjkmnpqrstuvwxyz23456789'), salt = acak_(16);
+  row[I['Hash']] = hash_(baru, salt); row[I['Salt']] = salt; row[I['Wajib ganti']] = !ortu; row[I['Aktif']] = true;
+  tulisBaris_(SH.akun, r, row); cache_().remove('gagal:' + (ortu ? 'o:' : 's:') + String(row[0]).toLowerCase());
+  ui.alert((ortu ? 'PIN baru' : 'Sandi baru') + ' untuk ' + row[0] + ':\n\n' + baru + '\n\nCatat sekarang; tidak akan ditampilkan lagi.');
+}
+function isiWaliOtomatis() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000); let nk = 0, ns = 0;
+  try {
+    const M = master_(); const bukan = new Set(M.guru.filter(g => g.peran.includes('kepsek')).map(g => g.kode));
+    const pengajar = k => { const c = {}; M.mengajar.filter(x => x.kelas === k && !bukan.has(x.kode)).forEach(x => c[x.kode] = (c[x.kode] || 0) + 1); return Object.keys(c).sort((a, b) => c[b] - c[a]); };
+    const ks = sheet_(SH.kelas), kv = rows_(SH.kelas), dipakai = new Set(kv.map(r => String(r[2])).filter(Boolean));
+    kv.forEach((r, i) => { if (r[2] !== '') return; const g = pengajar(String(r[0]).toUpperCase()).find(x => !dipakai.has(x)); if (g) { ks.getRange(i + 2, 3).setValue(g); dipakai.add(g); nk++; } });
+    const ss = sheet_(SH.siswa), sv = rows_(SH.siswa), per = {};
+    sv.forEach((r, i) => { if (r[6] !== '' || !r[0]) return; const k = String(r[4]).toUpperCase(); const list = per[k] = per[k] || { g: pengajar(k), n: 0 }; if (!list.g.length) return; ss.getRange(i + 2, 7).setValue(list.g[list.n++ % list.g.length]); ns++; });
+  } finally { lock.releaseLock(); cache_().remove('master'); cache_().remove('peserta'); }
+  SpreadsheetApp.getUi().alert(nk + ' wali kelas dan ' + ns + ' guru wali diisi (dari guru yang mengajar di kelas itu). Silakan ubah sesuai SK pembagian tugas.');
+}
+
+/* ============================ DATA SEKOLAH (induk) ============================ */
+function tulisTabel_(name, rows) {
+  const s = sheet_(name), n = HEAD[name].length, last = s.getLastRow();
+  if (last > 1) s.getRange(2, 1, last - 1, n).clearContent();
+  if (rows.length) s.getRange(2, 1, rows.length, n).setValues(rows.map(r => { const x = r.slice(0, n); while (x.length < n) x.push(''); return x.map(v => typeof v === 'string' ? teks_(v) : v); }));
+}
+function sekolahKV_() { const o = {}; rows_(SH.sekolah).forEach(r => { if (r[0]) o[String(r[0])] = r[1]; }); return o; }
+function aksiDataSekolah_(b) {
+  const c = ctx_(b, true); if (c.jenis === 'ortu') return { ok: false, pesan: 'Tidak diizinkan.' };
+  const M = master_(), K = sekolahKV_();
+  const ajar = {}; M.mengajar.forEach(x => { const a = ajar[x.kode] = ajar[x.kode] || {}; (a[x.mapel] = a[x.mapel] || []).push(x.kelas); });
+  const jad = [], key = {};
+  rows_(SH.jadwal).forEach(r => {
+    const k = r[0] + '|' + r[1] + '|' + r[2]; let slot = key[k];
+    if (!slot) { slot = key[k] = { hari: String(r[0]), jam: /^\d+$/.test(String(r[1])) ? +r[1] : String(r[1]), mulai: String(r[2]), selesai: String(r[3]), jenis: String(r[4] || 'kbm') }; if (slot.jenis === 'kbm') slot.isi = {}; else slot.label = String(r[8] || ''); jad.push(slot); }
+    if (slot.isi && r[5]) slot.isi[String(r[5]).toUpperCase()] = [r[7] === '' ? 0 : +r[7], String(r[6] || '')];
+  });
+  const hari = [...new Set(jad.map(j => j.hari))];
+  return { ok: true, data: {
+    sekolah: { nama: K.nama || ss_().getName(), alamat: K.alamat || '', telp: K.telp || '', email: K.email || '', dinas: K.dinas || '', kota: K.kota || '', npsn: K.npsn || '', kepsek: { nama: K.kepala_nama || '', nip: K.kepala_nip || '' } },
+    mapel: M.mapel.map(m => ({ id: m.id, nama: m.nama, singkat: m.singkat, jp: m.jp, cp: m.cp })),
+    kelas: M.kelas.map(k => k.kelas),
+    guru: M.guru.filter(g => g.aktif).map(g => ({ kode: /^\d+$/.test(g.kode) ? +g.kode : g.kode, nama: g.nama, gol: g.gol, tugas: g.tugas, nip: g.nip, ajar: Object.entries(ajar[g.kode] || {}).map(([mapel, kelas]) => ({ mapel, kelas })) })),
+    jadwal: jad, hari: hari.length ? hari : undefined,
+    events: rows_(SH.kalender).filter(r => r[1]).map(r => ({ id: String(r[0]), mulai: isoTgl_(r[1]), selesai: isoTgl_(r[2] || r[1]), jenis: String(r[3] || 'kegiatan'), ket: String(r[4]), kelas: String(r[5] || '7,8,9').split(',').map(x => +x).filter(Boolean) }))
+  } };
+}
+function isoTgl_(v) { const d = tgl_(v); return d ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(v); }
+function aksiKirimDataSekolah_(b) {
+  const c = ctx_(b, true); if (!punya_(c, 'admin')) return { ok: false, pesan: 'Hanya admin yang boleh mengganti data induk.' };
+  const d = b.data || {}; if (!d.guru || !d.mapel || !d.kelas) return { ok: false, pesan: 'Data tidak lengkap.' };
+  return denganKunci_(() => {
+    const lamaG = {}; rows_(SH.guru).forEach(r => lamaG[String(r[0])] = r);
+    const peranDefault = g => { const t = String(g.tugas || '').toLowerCase(), p = []; if (/kepala sekolah/.test(t)) p.push('kepsek'); if (/kurikulum/.test(t)) p.push('wakakur'); if (/operator/.test(t)) p.push('admin'); if ((g.ajar || []).some(a => a.mapel === 'bk')) p.push('bk'); if ((g.ajar || []).length) p.push('guru'); return (p.length ? p : ['guru']).join(','); };
+    tulisTabel_(SH.guru, d.guru.map(g => { const o = lamaG[String(g.kode)]; return [String(g.kode), g.nama, o ? o[2] : (g.nip || ''), g.gol || '', g.tugas || '', o && o[5] ? o[5] : peranDefault(g), o && o[6] !== '' ? o[6] : true]; }));
+    tulisTabel_(SH.mapel, d.mapel.map(m => [m.id, m.nama, m.singkat || '', m.jpTM || m.jp || '', m.cp || m.id]));
+    const lamaK = {}; rows_(SH.kelas).forEach(r => lamaK[String(r[0]).toUpperCase()] = r[2]);
+    tulisTabel_(SH.kelas, d.kelas.map(k => [k, String(k).replace(/\D.*$/, ''), lamaK[String(k).toUpperCase()] || '']));
+    const mg = []; d.guru.forEach(g => (g.ajar || []).forEach(a => (a.kelas || []).forEach(k => mg.push([String(g.kode), a.mapel, k]))));
+    tulisTabel_(SH.mengajar, mg);
+    const jd = []; (d.jadwal || []).forEach(s => { if (s.jenis === 'kbm' && s.isi) Object.entries(s.isi).forEach(([k, v]) => jd.push([s.hari, String(s.jam), s.mulai, s.selesai, 'kbm', k, v[1] || '', v[0] || '', ''])); else jd.push([s.hari, String(s.jam || ''), s.mulai, s.selesai, s.jenis || '', '', '', '', s.label || '']); });
+    tulisTabel_(SH.jadwal, jd);
+    tulisTabel_(SH.kalender, (d.events || []).map(e => [e.id || '', e.mulai, e.selesai, e.jenis || '', e.ket || '', (e.kelas || [7, 8, 9]).join(',')]));
+    const sk = d.sekolah || {}, kv = { nama: sk.nama, alamat: sk.alamat, kota: sk.kota, telp: sk.telp, email: sk.email, dinas: sk.dinas, kepala_nama: sk.kepsek && sk.kepsek.nama, kepala_nip: sk.kepsek && sk.kepsek.nip };
+    const ssk = sheet_(SH.sekolah), rs = rows_(SH.sekolah);
+    Object.entries(kv).forEach(([k, v]) => { if (v == null || v === '') return; const i = rs.findIndex(r => r[0] === k); if (i >= 0) ssk.getRange(i + 2, 2).setValue(teks_(v)); else ssk.appendRow([k, teks_(v), '']); });
+    cache_().remove('master');
+    return { ok: true, guru: d.guru.length, mengajar: mg.length, jadwal: jd.length, kalender: (d.events || []).length };
+  });
+}
+
+/* ============================ PORTAL ORANG TUA ============================ */
+function aksiOrtu_(b) {
+  const c = ctx_(b, true); if (c.jenis !== 'ortu') return { ok: false, pesan: 'Khusus akun orang tua.' };
+  const M = master_(), ps = peserta_()[c.siswa.toUpperCase()], K = sekolahKV_();
+  const namaGuru = k => (M.guru.find(g => g.kode === String(k)) || {}).nama || '';
+  const namaMapel = id => (M.mapel.find(m => m.id === id) || {}).nama || id;
+  const kl = M.kelas.find(k => k.kelas === ps.kelas) || {}, tingkat = +String(ps.kelas).charAt(0);
+  const jadwal = {};
+  rows_(SH.jadwal).forEach(r => {
+    const h = String(r[0]); const list = jadwal[h] = jadwal[h] || [];
+    if (r[4] === 'kbm' && String(r[5]).toUpperCase() !== ps.kelas) return;
+    if (r[4] === 'kbm') list.push({ jam: String(r[1]), mulai: String(r[2]), selesai: String(r[3]), mapel: namaMapel(String(r[6])), guru: namaGuru(r[7]) });
+    else list.push({ jam: String(r[1]), mulai: String(r[2]), selesai: String(r[3]), label: String(r[8] || r[4]), jenis: String(r[4]) });
+  });
+  const kemarin = new Date(Date.now() - 7 * 864e5);
+  const agenda = rows_(SH.kalender).filter(r => r[1] && String(r[5] || '7,8,9').split(',').map(Number).includes(tingkat) && tgl_(r[2] || r[1]) >= kemarin)
+    .map(r => ({ mulai: isoTgl_(r[1]), selesai: isoTgl_(r[2] || r[1]), jenis: String(r[3]), ket: String(r[4]) })).sort((a, b) => a.mulai.localeCompare(b.mulai)).slice(0, 40);
+  const untuk = ['semua', 'ortu', 'kelas:' + ps.kelas.toLowerCase(), 'tingkat:' + tingkat];
+  const pengumuman = rows_(SH.pengumuman).filter(r => r[1] && (r[5] === '' || bool_(r[5])) && untuk.includes(String(r[3] || 'semua').toLowerCase().replace(/\s/g, '')))
+    .map(r => ({ tanggal: isoTgl_(r[0]), judul: String(r[1]), isi: String(r[2]), oleh: String(r[4] || '') })).sort((a, b) => b.tanggal.localeCompare(a.tanggal)).slice(0, 20);
+  const pk = {}; paketSemua_().forEach(p => pk[p.id] = p);
+  const hs = sheet_(SH.hasil), last = hs.getLastRow();
+  const nilai = last < 2 ? [] : hs.getRange(2, 1, last - 1, HEAD.HASIL.length).getValues().filter(r => String(r[2]).toUpperCase() === ps.id.toUpperCase() && pk[r[1]] && pk[r[1]].tampilOrtu)
+    .map(r => { const p = pk[r[1]]; const menungguUraian = +r[8] > 0 && r[7] === ''; const tot = (+r[6] || 0) + (+r[8] || 0); return { tanggal: isoTgl_(r[0]), judul: p.judul, mapel: p.mapel, jenis: JENIS_UJIAN[p.jenis] || p.jenis, tp: p.tp, nilai: menungguUraian || !tot ? null : Math.round(((+r[5] || 0) + (+r[7] || 0)) / tot * 10000) / 100, nilaiObjektif: +r[6] ? Math.round(r[5] / r[6] * 10000) / 100 : null, menungguUraian }; })
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  return { ok: true, sekolah: K.nama || ss_().getName(), anak: { nama: ps.nama, kelas: ps.kelas, nisn: c.username.replace(/^(\d{3})\d+(\d{2})$/, '$1•••••$2'), waliKelas: namaGuru(kl.wali), guruWali: namaGuru(ps.wali) }, jadwal, agenda, pengumuman, nilai };
+}
+
+/* ============================ CBT: HAK AKSES ============================ */
+function mengajarDi_(c, mapel, kelas) { return (c.ajar || []).some(a => a.mapel === mapel && a.kelas.includes(kelas)); }
+function mengajarTingkat_(c, mapel, tingkat) { return (c.ajar || []).some(a => a.mapel === mapel && a.kelas.some(k => k.charAt(0) === String(tingkat))); }
+function bolehUbahPaket_(c, p) { return punya_(c, 'wakakur') || (p.pembuat && p.pembuat === c.username && (!SUMATIF_AKHIR.includes(p.jenis) || p.status !== 'TERBIT')); }
 function aksiPublikasi_(b) {
-  if (!kunciCocok_('admin', b.kunci)) return { ok: false, pesan: 'Kunci admin salah.' };
+  const c = ctx_(b, true); if (c.jenis === 'ortu') return { ok: false, pesan: 'Tidak diizinkan.' };
   const m = b.paket || {}, soal = b.soal || [];
   if (!soal.length) return { ok: false, pesan: 'Paket belum berisi soal.' };
   if (!m.judul || !m.kelas || !m.kelas.length) return { ok: false, pesan: 'Judul dan kelas wajib diisi.' };
+  const jenis = JENIS_UJIAN[m.jenis] ? m.jenis : 'formatif', akhir = SUMATIF_AKHIR.includes(jenis), kode = String(m.kodeMapel || '');
+  const pemutus = punya_(c, 'wakakur');
+  if (!pemutus) {
+    if (!kode) return { ok: false, pesan: 'Mapel paket belum dipilih.' };
+    if (akhir) { const t = [...new Set(m.kelas.map(k => String(k).charAt(0)))]; if (!t.every(x => mengajarTingkat_(c, kode, x))) return { ok: false, pesan: 'Sumatif akhir hanya bisa disusun guru yang mengampu mapel ini di tingkat tersebut.' }; }
+    else { const luar = m.kelas.filter(k => !mengajarDi_(c, kode, String(k).toUpperCase())); if (luar.length) return { ok: false, pesan: 'Anda tidak mengajar mapel ini di kelas ' + luar.join(', ') + '.' }; }
+  }
   soal.forEach((q, i) => { if (!q.id) q.id = 'q' + (i + 1); if (!['pg', 'pgk', 'bs', 'isian', 'uraian'].includes(q.jenis)) throw new Error('Jenis soal no ' + (i + 1) + ' tidak dikenal: ' + q.jenis); });
   return denganKunci_(() => {
     const now = new Date();
     const id = String(m.id || ('P' + Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyMMdd') + '-' + acak_(4, ABJAD_TOKEN)));
     const lama = paketById_(id);
+    if (lama && !bolehUbahPaket_(c, lama)) return { ok: false, pesan: lama.status === 'TERBIT' && SUMATIF_AKHIR.includes(lama.jenis) ? 'Sumatif ini sudah diterbitkan wakakur; perubahan lewat wakakur.' : 'Paket ini milik guru lain.' };
     if (lama && !b.paksa && rows_(SH.sesi).some(r => r[1] === id)) return { ok: false, perluPaksa: true, pesan: 'Paket ini sudah dikerjakan murid. Publikasi ulang akan mengganti soal untuk sesi yang masih berjalan.' };
     const maksObj = soal.filter(q => q.jenis !== 'uraian').reduce((s, q) => s + (+q.skor || 1), 0);
     const maksUr = soal.filter(q => q.jenis === 'uraian').reduce((s, q) => s + (+q.skor || 1), 0);
@@ -511,61 +827,80 @@ function aksiPublikasi_(b) {
     if (lama) cacheHapus_('murid:' + id + ':' + lama.fileMurid);
     const I = idx_('PAKET');
     const row = lama ? bacaBaris_(SH.paket, lama.row) : new Array(HEAD.PAKET.length).fill('');
+    const status = akhir && !pemutus ? 'DIAJUKAN' : 'TERBIT';
     row[I['ID paket']] = id; row[I['Judul']] = teks_(m.judul); row[I['Mapel']] = teks_(m.mapel || ''); row[I['Kelas']] = m.kelas.join(',');
     row[I['Durasi (menit)']] = +m.durasi || 60; row[I['Dibuka']] = tgl_(m.dibuka) || now; row[I['Ditutup']] = tgl_(m.ditutup) || new Date(now.getTime() + 7 * 864e5);
     row[I['Acak soal']] = !!m.acakSoal; row[I['Acak opsi']] = !!m.acakOpsi; row[I['Maks. pelanggaran']] = m.maksPelanggaran == null ? 3 : +m.maksPelanggaran;
-    row[I['Tampilkan nilai']] = !!m.tampilkanNilai; row[I['Aktif']] = m.aktif !== false;
+    row[I['Tampilkan nilai']] = !!m.tampilkanNilai; row[I['Aktif']] = status === 'TERBIT' && m.aktif !== false;
     if (!row[I['Token']]) { row[I['Token']] = tokenBaru_(); row[I['Token diganti']] = now; }
     row[I['Jumlah soal']] = soal.length; row[I['Maks. objektif']] = maksObj; row[I['Maks. uraian']] = maksUr;
-    row[I['File soal lengkap']] = fl; row[I['File soal murid']] = fm; row[I['Diperbarui']] = now; row[I['Guru']] = teks_(m.guru || '');
+    row[I['File soal lengkap']] = fl; row[I['File soal murid']] = fm; row[I['Diperbarui']] = now; row[I['Guru']] = teks_(m.guru || c.nama || '');
+    row[I['Jenis']] = jenis; row[I['Kode mapel']] = kode; row[I['Elemen CP']] = teks_(m.elemen || ''); row[I['TP']] = teks_(m.tp || '');
+    row[I['Status']] = status; if (!lama || !row[I['Pembuat']]) row[I['Pembuat']] = c.username; row[I['Disetujui oleh']] = status === 'TERBIT' && akhir ? c.username : row[I['Disetujui oleh']] || '';
+    row[I['Tampil ke ortu']] = m.tampilOrtu !== false;
     if (lama) tulisBaris_(SH.paket, lama.row, row); else sheet_(SH.paket).appendRow(row);
-    // ringkasan soal untuk diperiksa di sheet
     const ssoal = sheet_(SH.soal); const ada = rows_(SH.soal);
     for (let i = ada.length - 1; i >= 0; i--) if (String(ada[i][0]) === id) ssoal.deleteRow(i + 2);
     const ring = soal.map((q, i) => [id, i + 1, q.id, q.jenis, +q.skor || 1, teks_(Array.isArray(q.kunci) ? q.kunci.join(q.jenis === 'isian' ? ' | ' : ',') : (q.kunci || '')), teks_(polos_(q.teks).slice(0, 300))]);
     if (ring.length) ssoal.getRange(ssoal.getLastRow() + 1, 1, ring.length, ring[0].length).setValues(ring);
-    return { ok: true, id: id, token: row[I['Token']], jumlah: soal.length, maksObj, maksUr };
+    log_('', c.username, '', id, status === 'DIAJUKAN' ? 'paket diajukan' : 'paket terbit', JENIS_UJIAN[jenis]);
+    return { ok: true, id: id, token: row[I['Token']], status, jumlah: soal.length, maksObj, maksUr };
   });
 }
-function polos_(html) { return String(html || '').replace(/<math[\s\S]*?<\/math>/g, '[rumus]').replace(/<img[^>]*>/g, '[gambar]').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
-
-function hitungSesi_(id) {
-  const o = { aktif: 0, terkunci: 0, selesai: 0 };
-  rows_(SH.sesi).forEach(r => { if (r[1] !== id) return; if (r[5] === 'SELESAI') o.selesai++; else if (r[5] === 'TERKUNCI') o.terkunci++; else o.aktif++; });
-  return o;
+function ringkasServer_(p, now, sesi) {
+  const cnt = { aktif: 0, terkunci: 0, selesai: 0 }; sesi.forEach(r => { if (r[1] !== p.id) return; cnt[r[5] === 'SELESAI' ? 'selesai' : r[5] === 'TERKUNCI' ? 'terkunci' : 'aktif']++; });
+  return { id: p.id, judul: p.judul, mapel: p.mapel, kodeMapel: p.kodeMapel, kelas: p.kelas, durasi: p.durasi, dibuka: p.dibuka, ditutup: p.ditutup, aktif: p.aktif, dibukaSekarang: dibukaSekarang_(p, now), token: p.status === 'TERBIT' ? p.token : '', jumlah: p.jumlah, sesi: cnt,
+    jenis: p.jenis, jenisLabel: JENIS_UJIAN[p.jenis] || p.jenis, elemen: p.elemen, tp: p.tp, status: p.status, pembuat: p.pembuat, guru: p.guru, disetujui: p.disetujui };
+}
+function paketTerlihat_(c, p) {
+  if (punya_(c, 'wakakur', 'kepsek')) return true;
+  if (p.pembuat === c.username) return true;
+  return SUMATIF_AKHIR.includes(p.jenis) && p.kelas.some(k => mengajarTingkat_(c, p.kodeMapel, k.charAt(0)));
 }
 function aksiDaftarPaket_(b) {
-  if (!kunciCocok_('admin', b.kunci)) return { ok: false, pesan: 'Kunci admin salah.' };
+  const c = ctx_(b, true); if (c.jenis === 'ortu') return { ok: false, pesan: 'Tidak diizinkan.' };
   const now = new Date(), sesi = rows_(SH.sesi);
-  return { ok: true, paket: paketSemua_().map(p => {
-    const c = { aktif: 0, terkunci: 0, selesai: 0 }; sesi.forEach(r => { if (r[1] !== p.id) return; c[r[5] === 'SELESAI' ? 'selesai' : r[5] === 'TERKUNCI' ? 'terkunci' : 'aktif']++; });
-    return { id: p.id, judul: p.judul, mapel: p.mapel, kelas: p.kelas, durasi: p.durasi, dibuka: p.dibuka, ditutup: p.ditutup, aktif: p.aktif, dibukaSekarang: dibukaSekarang_(p, now), token: p.token, jumlah: p.jumlah, sesi: c };
-  }) };
+  return { ok: true, paket: paketSemua_().filter(p => paketTerlihat_(c, p)).map(p => ringkasServer_(p, now, sesi)) };
 }
-function aksiAturPaket_(b) {
-  if (!kunciCocok_('admin', b.kunci)) return { ok: false, pesan: 'Kunci admin salah.' };
+function aksiPaketDetail_(b) {
+  const c = ctx_(b, true); const p = paketById_(b.id); if (!p) return { ok: false, pesan: 'Paket tidak ditemukan.' };
+  if (c.jenis === 'ortu' || !paketTerlihat_(c, p)) return { ok: false, pesan: 'Tidak diizinkan.' };
+  return { ok: true, paket: ringkasServer_(p, new Date(), []), soal: soalLengkap_(p).soal };
+}
+function aksiSetujui_(b) {
+  const c = ctx_(b, true); if (!punya_(c, 'wakakur')) return { ok: false, pesan: 'Hanya wakakur/admin yang menerbitkan sumatif akhir.' };
   return denganKunci_(() => {
     const p = paketById_(b.id); if (!p) return { ok: false, pesan: 'Paket tidak ditemukan.' };
+    const I = idx_('PAKET'), row = bacaBaris_(SH.paket, p.row);
+    if (b.tolak) { row[I['Status']] = 'DIKEMBALIKAN'; row[I['Aktif']] = false; tulisBaris_(SH.paket, p.row, row); log_('', c.username, '', p.id, 'paket dikembalikan', String(b.catatan || '')); return { ok: true, status: 'DIKEMBALIKAN' }; }
+    row[I['Status']] = 'TERBIT'; row[I['Aktif']] = true; row[I['Disetujui oleh']] = c.username;
+    if (b.dibuka) row[I['Dibuka']] = tgl_(b.dibuka); if (b.ditutup) row[I['Ditutup']] = tgl_(b.ditutup); if (b.durasi) row[I['Durasi (menit)']] = +b.durasi;
+    tulisBaris_(SH.paket, p.row, row); log_('', c.username, '', p.id, 'paket disetujui & terbit', '');
+    return { ok: true, status: 'TERBIT', token: row[I['Token']] };
+  });
+}
+function aksiAturPaket_(b) {
+  const c = ctx_(b, true);
+  return denganKunci_(() => {
+    const p = paketById_(b.id); if (!p) return { ok: false, pesan: 'Paket tidak ditemukan.' };
+    if (!bolehUbahPaket_(c, p)) return { ok: false, pesan: 'Tidak diizinkan mengubah paket ini.' };
     const I = idx_('PAKET'); const row = bacaBaris_(SH.paket, p.row);
-    if (b.aktif != null) row[I['Aktif']] = !!b.aktif;
+    if (b.aktif != null) { if (b.aktif && p.status !== 'TERBIT') return { ok: false, pesan: 'Paket belum disetujui/terbit.' }; row[I['Aktif']] = !!b.aktif; }
     if (b.dibuka) row[I['Dibuka']] = tgl_(b.dibuka);
     if (b.ditutup) row[I['Ditutup']] = tgl_(b.ditutup);
     if (b.durasi) row[I['Durasi (menit)']] = +b.durasi;
+    if (b.tampilOrtu != null) row[I['Tampil ke ortu']] = !!b.tampilOrtu;
     tulisBaris_(SH.paket, p.row, row);
     return { ok: true };
   });
 }
-function gantiToken_(p, now) {
-  const I = idx_('PAKET'); const row = bacaBaris_(SH.paket, p.row);
-  row[I['Token sebelumnya']] = row[I['Token']]; row[I['Token']] = tokenBaru_(); row[I['Token diganti']] = now;
-  tulisBaris_(SH.paket, p.row, row); return row[I['Token']];
-}
+function staf_(b) { if (kunciCocok_('pengawas', b.kunci)) return { peran: ['pengawas'] }; const c = ctx_(b, false); return c && c.jenis !== 'ortu' ? c : null; }
 function aksiTokenBaru_(b) {
-  if (!kunciCocok_('pengawas', b.kunci)) return { ok: false, pesan: 'Kunci salah.' };
+  if (!staf_(b)) return { ok: false, pesan: 'Kunci/akun tidak sah.' };
   return denganKunci_(() => { const p = paketById_(b.id); if (!p) return { ok: false, pesan: 'Paket tidak ditemukan.' }; return { ok: true, token: gantiToken_(p, new Date()) }; });
 }
 function aksiMonitor_(b) {
-  if (!kunciCocok_('pengawas', b.kunci)) return { ok: false, pesan: 'Kunci pengawas salah.' };
+  if (!staf_(b)) return { ok: false, pesan: 'Kunci pengawas atau akun guru diperlukan.' };
   const now = new Date(), rot = +PropertiesService.getScriptProperties().getProperty('ROTASI_MENIT') || ROTASI_MENIT_BAWAAN;
   const ps = paketSemua_().filter(p => b.id ? p.id === b.id : dibukaSekarang_(p, now));
   const ids = ps.map(p => p.id); const I = idx_('SESI');
@@ -577,10 +912,14 @@ function aksiMonitor_(b) {
   return { ok: true, waktu: now, rotasiMenit: rot, paket: ps.map(p => ({ id: p.id, judul: p.judul, mapel: p.mapel, kelas: p.kelas, token: p.token, tokenGanti: p.tokenGanti, ditutup: p.ditutup, jumlah: p.jumlah })), sesi };
 }
 function aksiHasil_(b) {
-  if (!kunciCocok_('admin', b.kunci)) return { ok: false, pesan: 'Kunci admin salah.' };
+  const c = ctx_(b, true); if (c.jenis === 'ortu') return { ok: false, pesan: 'Tidak diizinkan.' };
   const s = sheet_(SH.hasil), last = s.getLastRow(); if (last < 2) return { ok: true, hasil: [] };
+  const pk = {}; paketSemua_().forEach(p => pk[p.id] = p);
+  const semua = punya_(c, 'wakakur', 'kepsek');
+  const ps = peserta_();
+  const boleh = r => { const p = pk[r[1]]; if (!p) return semua; if (semua || p.pembuat === c.username) return true; const kls = String(r[4]).toUpperCase(); if ((c.kelasWali || []).includes(kls)) return true; const sw = ps[String(r[2]).toUpperCase()]; if (sw && sw.wali === c.kode) return true; return mengajarDi_(c, p.kodeMapel, kls); };
   const vals = s.getRange(2, 1, last - 1, HEAD.HASIL.length).getValues();
-  return { ok: true, hasil: vals.filter(r => !b.id || r[1] === b.id).map(r => ({ waktu: r[0], paket: r[1], id: r[2], nama: r[3], kelas: r[4], obj: r[5], maksObj: r[6], uraian: r[7], maksUr: r[8], nilai: r[9], benar: r[10], salah: r[11], kosong: r[12], pelanggaran: r[13], rinci: r[14] })) };
+  return { ok: true, hasil: vals.filter(r => (!b.id || r[1] === b.id) && boleh(r)).map(r => ({ waktu: r[0], paket: r[1], id: r[2], nama: r[3], kelas: r[4], obj: r[5], maksObj: r[6], uraian: r[7], maksUr: r[8], nilai: r[9], benar: r[10], salah: r[11], kosong: r[12], pelanggaran: r[13], rinci: r[14] })) };
 }
 
 /* ============================ PEMICU WAKTU ============================ */

@@ -19,7 +19,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LS = { get: k => { try { return JSON.parse(localStorage.getItem('cbtp:' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('cbtp:' + k, JSON.stringify(v)), del: k => localStorage.removeItem('cbtp:' + k) };
   let API = Q.get('api') || (Q.get('s') ? `https://script.google.com/macros/s/${Q.get('s')}/exec` : LS.get('api'));
-  let KEY = LS.get('key'), data = null, filt = { kelas: '', q: '', st: '' }, timer = 0, lockedBefore = new Set();
+  let KEY = (k => typeof k === 'string' ? { kunci: k } : k)(LS.get('key')), data = null, filt = { kelas: '', q: '', st: '' }, timer = 0, lockedBefore = new Set();
   async function api(b) {
     try { const r = await fetch(API, { method: 'POST', body: JSON.stringify(b), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); return await r.json(); }
     catch (e) { return { ok: false, offline: true, pesan: 'Tidak tersambung ke server.' }; }
@@ -28,9 +28,16 @@
     app.innerHTML = `<div class="wrap" style="max-width:460px"><div class="brand"><div class="lg">CBT</div><div><b>Halaman pengawas</b><span class="mute sm">Token, murid terkunci, dan kode buka</span></div></div>
       <div class="card">${msg ? `<div class="err">${esc(msg)}</div>` : ''}<form id="f">
       ${!API ? '<div class="fld"><label for="ap">Alamat server ujian</label><input class="inp" id="ap" placeholder="https://script.google.com/macros/s/…/exec" required></div>' : ''}
-      <div class="fld"><label for="k">Kunci pengawas</label><input class="inp" id="k" type="password" required autocomplete="current-password"></div>
-      <button class="btn pri full">Masuk</button></form><p class="sm mute">Kunci pengawas ada di spreadsheet ujian: menu CBT → Tampilkan kunci.</p></div></div>`;
-    $('#f').onsubmit = async e => { e.preventDefault(); if (!API) { API = $('#ap').value.trim(); LS.set('api', API); } KEY = $('#k').value.trim(); const r = await api({ aksi: 'monitor', kunci: KEY }); if (!r.ok) return login(r.pesan); LS.set('key', KEY); data = r; draw(); loop(); };
+      <div class="fld"><label for="u">Nama pengguna guru</label><input class="inp" id="u" autocomplete="username" placeholder="kosongkan jika memakai kunci pengawas"></div>
+      <div class="fld"><label for="k">Kata sandi / kunci pengawas</label><input class="inp" id="k" type="password" required autocomplete="current-password"></div>
+      <button class="btn pri full">Masuk</button></form><p class="sm mute">Masuk dengan akun guru, atau isi kunci pengawas saja (menu Sekolah → Tampilkan kunci).</p></div></div>`;
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); if (!API) { API = $('#ap').value.trim(); LS.set('api', API); }
+      const u = $('#u').value.trim(), k = $('#k').value.trim();
+      if (u) { const l = await api({ aksi: 'login', username: u, password: k }); if (!l.ok) return login(l.pesan); KEY = { token: l.token }; }
+      else KEY = { kunci: k };
+      const r = await api({ aksi: 'monitor', ...KEY }); if (!r.ok) return login(r.pesan); LS.set('key', KEY); data = r; draw(); loop();
+    };
   }
   const ago = t => { if (!t) return '—'; const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + ' dtk lalu' : s < 3600 ? Math.round(s / 60) + ' mnt lalu' : Math.round(s / 3600) + ' jam lalu'; };
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -57,10 +64,10 @@
     $('#rf').onclick = refresh; $('#lo').onclick = () => { LS.del('key'); KEY = null; clearTimeout(timer); login(); };
     $('#fk').onchange = e => { filt.kelas = e.target.value; draw(); }; $('#fs').onchange = e => { filt.st = e.target.value; draw(); };
     $('#fq').oninput = e => { filt.q = e.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const q = $('#fq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
-    app.querySelectorAll('[data-tk]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await api({ aksi: 'tokenBaru', kunci: KEY, id: b.dataset.tk }); if (!r.ok) alert(r.pesan); refresh(); });
+    app.querySelectorAll('[data-tk]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await api({ aksi: 'tokenBaru', ...KEY, id: b.dataset.tk }); if (!r.ok) alert(r.pesan); refresh(); });
   }
   async function refresh() {
-    const r = await api({ aksi: 'monitor', kunci: KEY });
+    const r = await api({ aksi: 'monitor', ...KEY });
     if (r.ok) {
       const now = new Set(r.sesi.filter(s => s.status === 'TERKUNCI').map(s => s.id));
       if ([...now].some(id => !lockedBefore.has(id))) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } }
@@ -68,7 +75,7 @@
     } else if (!r.offline) login(r.pesan);
   }
   function loop() { clearTimeout(timer); timer = setTimeout(async () => { if (document.visibilityState === 'visible') await refresh(); loop(); }, 10000); }
-  if (API && KEY) api({ aksi: 'monitor', kunci: KEY }).then(r => { if (r.ok) { data = r; lockedBefore = new Set(r.sesi.filter(s => s.status === 'TERKUNCI').map(s => s.id)); draw(); loop(); } else login(r.pesan); });
+  if (API && KEY) api({ aksi: 'monitor', ...KEY }).then(r => { if (r.ok) { data = r; lockedBefore = new Set(r.sesi.filter(s => s.status === 'TERKUNCI').map(s => s.id)); draw(); loop(); } else login(r.pesan); });
   else login();
 })();
 </script>

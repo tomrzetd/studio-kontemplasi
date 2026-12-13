@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f3d8f">
+<meta name="robots" content="noindex">
+<title>Portal Orang Tua · Studio Kontemplasi</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../ujian/cbt.css">
+<style>
+.hero{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border-radius:0 0 22px 22px;padding:18px 16px 22px}
+@media (prefers-color-scheme:dark){.hero{background:linear-gradient(135deg,#1a2550,#2b3f86)}}
+.hero .row1{display:flex;align-items:center;gap:12px}.hero .av{width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.2);display:grid;place-items:center;font-weight:800;font-size:1.1rem}
+.hero h1{color:#fff;font-size:1.25rem;margin:0}.hero .sub{opacity:.85;font-size:.9rem}
+.hero .ib{margin-left:auto;background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:10px;height:38px;padding:0 12px;font-weight:700}
+.navt{display:flex;gap:6px;overflow-x:auto;padding:12px 16px 4px;position:sticky;top:0;background:var(--bg);z-index:4}
+.navt button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:700;font-size:.92rem}
+.navt button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+@media (prefers-color-scheme:dark){.navt button.on{color:#0e1322}}
+.sec{display:grid;gap:12px;padding:8px 16px 40px;max-width:760px;margin:0 auto}
+.it{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.it:first-child{border-top:0}
+.it .tm{flex:none;min-width:84px;font:600 .85rem ui-monospace,Menlo,Consolas,monospace;color:var(--mute);padding-top:2px}
+.it b{display:block}.it .s{font-size:.88rem;color:var(--mute)}
+.it.br{opacity:.65}
+.nil{font-size:1.6rem;font-weight:800;color:var(--pri);min-width:64px;text-align:right}
+.days{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.days button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;font-weight:700}.days button.on{background:var(--pri-soft);border-color:var(--pri2);color:var(--pri)}
+.dt{flex:none;width:54px;text-align:center;border-radius:12px;background:var(--pri-soft);color:var(--pri);padding:6px 0;line-height:1.1}.dt b{font-size:1.3rem}.dt span{font-size:.72rem;font-weight:700;text-transform:uppercase}
+.empty{color:var(--mute);font-size:.92rem}
+</style>
+</head>
+<body>
+<main id="app"><div class="wrap"><p class="mute">Memuat…</p></div></main>
+<script>
+/* Portal orang tua: NISN anak + PIN. Data dari server sekolah (Apps Script). Lisensi MIT. */
+(() => {
+  const $ = (s, el = document) => el.querySelector(s), app = $('#app');
+  const Q = new URLSearchParams(location.search);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LS = { get: k => { try { return JSON.parse(localStorage.getItem('ortu:' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('ortu:' + k, JSON.stringify(v)), del: k => localStorage.removeItem('ortu:' + k) };
+  let API = Q.get('api') || (Q.get('s') ? `https://script.google.com/macros/s/${Q.get('s')}/exec` : LS.get('api'));
+  if (API) LS.set('api', API);
+  let TOKEN = LS.get('token'), D = LS.get('cache'), tab = 'beranda', hariPilih = null;
+  const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'], BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tgl = s => { const d = new Date(s + 'T00:00:00'); return `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`; };
+  async function api(b) {
+    try { const r = await fetch(API, { method: 'POST', body: JSON.stringify(b), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); return await r.json(); }
+    catch (e) { return { ok: false, offline: true, pesan: 'Tidak tersambung ke server sekolah.' }; }
+  }
+  function login(msg) {
+    app.innerHTML = `<div class="wrap" style="max-width:460px"><div class="brand"><div class="lg">OT</div><div><b>Portal Orang Tua</b><span class="mute sm">${esc(LS.get('sekolah') || 'Sekolah')}</span></div></div>
+      <div class="card"><h1>Masuk</h1><p class="mute sm">Gunakan NISN anak dan PIN dari wali kelas.</p>${msg ? `<div class="err">${esc(msg)}</div>` : ''}
+      <form id="f" autocomplete="on">${!API ? '<div class="fld"><label for="ap">Alamat server sekolah</label><input class="inp" id="ap" required></div>' : ''}
+      <div class="fld"><label for="n">NISN anak</label><input class="inp" id="n" inputmode="numeric" autocomplete="username" required></div>
+      <div class="fld"><label for="p">PIN</label><input class="inp token" id="p" inputmode="numeric" maxlength="6" type="password" autocomplete="current-password" required></div>
+      <button class="btn pri full" id="go">Masuk</button></form></div>
+      <p class="mute sm" style="text-align:center;margin-top:14px">Lupa PIN? Hubungi wali kelas atau admin sekolah.</p></div>`;
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); if (!API) { API = $('#ap').value.trim(); LS.set('api', API); }
+      $('#go').disabled = true; $('#go').textContent = 'Memeriksa…';
+      const r = await api({ aksi: 'loginOrtu', nisn: $('#n').value, pin: $('#p').value });
+      if (!r.ok) return login(r.pesan);
+      TOKEN = r.token; LS.set('token', TOKEN); await muat();
+    };
+  }
+  async function muat() {
+    const r = await api({ aksi: 'ortu', token: TOKEN });
+    if (r.perluLogin || (!r.ok && !r.offline)) { LS.del('token'); TOKEN = null; return login(r.perluLogin ? 'Sesi berakhir, silakan masuk lagi.' : r.pesan); }
+    if (r.ok) { D = r; LS.set('cache', r); LS.set('sekolah', r.sekolah); D.offline = false; } else if (D) D.offline = true; else return login(r.pesan);
+    draw();
+  }
+  function draw() {
+    const a = D.anak, today = HARI[new Date().getDay()];
+    if (!hariPilih) hariPilih = D.jadwal[today] ? today : Object.keys(D.jadwal)[0];
+    const tabs = [['beranda', 'Beranda'], ['jadwal', 'Jadwal'], ['agenda', 'Agenda'], ['nilai', `Nilai (${D.nilai.length})`], ['info', `Pengumuman (${D.pengumuman.length})`]];
+    app.innerHTML = `<div class="hero"><div class="row1"><div class="av">${esc(a.nama.split(' ').map(w => w[0]).join('').slice(0, 2))}</div><div><h1>${esc(a.nama)}</h1><div class="sub">Kelas ${esc(a.kelas)} · NISN ${esc(a.nisn)}</div></div><button class="ib" id="menu" aria-label="Akun">⋯</button></div>
+      <div class="sub" style="margin-top:10px">${esc(D.sekolah)}${D.offline ? ' · <b>offline, data terakhir</b>' : ''}</div></div>
+      <div class="navt" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="sec">${({ beranda, jadwal, agenda, nilai, info })[tab]()}</div>`;
+    app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); window.scrollTo(0, 0); });
+    app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { hariPilih = b.dataset.h; draw(); });
+    app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; draw(); window.scrollTo(0, 0); });
+    $('#menu').onclick = menu;
+  }
+  const jadwalHari = h => (D.jadwal[h] || []).map(j => `<div class="it ${j.label ? 'br' : ''}"><span class="tm">${esc(j.mulai)}–${esc(j.selesai)}</span><div>${j.label ? `<b>${esc(j.label)}</b>` : `<b>${esc(j.mapel)}</b><span class="s">${esc(j.guru)}</span>`}</div></div>`).join('') || '<p class="empty">Tidak ada jadwal.</p>';
+  const agendaIt = e => { const d = new Date(e.mulai + 'T00:00:00'); return `<div class="it"><div class="dt"><b>${d.getDate()}</b><br><span>${BLN[d.getMonth()]}</span></div><div><b>${esc(e.ket)}</b><span class="s">${e.selesai !== e.mulai ? 's.d. ' + tgl(e.selesai) + ' · ' : ''}<span class="chip ${e.jenis === 'libur' ? 'bad' : e.jenis === 'asesmen' ? '' : 'warn'}">${esc(e.jenis)}</span></span></div></div>`; };
+  const nilaiIt = n => `<div class="it"><div style="flex:1"><b>${esc(n.judul)}</b><span class="s">${esc(n.mapel)} · ${esc(n.jenis)} · ${tgl(n.tanggal)}</span>${n.tp ? `<div class="s">TP: ${esc(n.tp)}</div>` : ''}</div><div class="nil">${n.nilai != null ? esc(n.nilai) : `<span class="chip warn" style="font-size:.75rem">menunggu<br>nilai uraian</span>`}</div></div>`;
+  function beranda() {
+    const today = HARI[new Date().getDay()], now = new Date().toISOString().slice(0, 10);
+    const ag = D.agenda.filter(e => e.selesai >= now).slice(0, 3);
+    return `<div class="card"><h2>Pendamping anak</h2><div class="kv"><span class="mute">Wali kelas</span><b>${esc(D.anak.waliKelas || '—')}</b><span class="mute">Guru wali</span><b>${esc(D.anak.guruWali || '—')}</b></div></div>
+      <div class="card"><h2>Jadwal hari ini · ${today}</h2>${D.jadwal[today] ? jadwalHari(today) : '<p class="empty">Hari ini tidak ada pelajaran.</p>'}</div>
+      <div class="card"><h2>Agenda terdekat</h2>${ag.map(agendaIt).join('') || '<p class="empty">Belum ada agenda.</p>'}${D.agenda.length > 3 ? '<button class="btn ghost full" data-go="agenda">Lihat semua agenda</button>' : ''}</div>
+      <div class="card"><h2>Nilai terbaru</h2>${D.nilai.slice(0, 3).map(nilaiIt).join('') || '<p class="empty">Belum ada nilai yang dibagikan.</p>'}${D.nilai.length > 3 ? '<button class="btn ghost full" data-go="nilai">Semua nilai</button>' : ''}</div>
+      ${D.pengumuman[0] ? `<div class="card"><h2>Pengumuman</h2><b>${esc(D.pengumuman[0].judul)}</b><p class="sm" style="white-space:pre-line">${esc(D.pengumuman[0].isi)}</p><button class="btn ghost full" data-go="info">Semua pengumuman</button></div>` : ''}`;
+  }
+  function jadwal() { const hs = Object.keys(D.jadwal); return `<div class="card"><div class="days">${hs.map(h => `<button data-h="${esc(h)}" class="${h === hariPilih ? 'on' : ''}">${esc(h)}</button>`).join('')}</div>${jadwalHari(hariPilih)}</div>`; }
+  function agenda() { return `<div class="card"><h2>Kalender sekolah</h2>${D.agenda.map(agendaIt).join('') || '<p class="empty">Belum ada agenda.</p>'}</div>`; }
+  function nilai() { return `<div class="card"><h2>Hasil ujian</h2><p class="sm mute">Nilai dari ujian berbasis komputer yang dibagikan guru. Nilai uraian muncul setelah dinilai guru.</p>${D.nilai.map(nilaiIt).join('') || '<p class="empty">Belum ada nilai yang dibagikan.</p>'}</div>`; }
+  function info() { return D.pengumuman.map(p => `<div class="card"><span class="mute sm">${tgl(p.tanggal)}${p.oleh ? ' · ' + esc(p.oleh) : ''}</span><h2 style="margin-top:4px">${esc(p.judul)}</h2><p style="white-space:pre-line;margin:0">${esc(p.isi)}</p></div>`).join('') || '<div class="card"><p class="empty">Belum ada pengumuman.</p></div>'; }
+  function menu() {
+    const ov = document.createElement('div'); ov.className = 'sheet';
+    ov.innerHTML = `<div class="pane"><h2>Akun</h2><button class="btn full" id="rf">Muat ulang data</button><button class="btn full" id="gp" style="margin-top:8px">Ganti PIN</button><button class="btn full" id="lo" style="margin-top:8px">Keluar</button><button class="btn ghost full" id="tt" style="margin-top:8px">Tutup</button></div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if (e.target === ov || e.target.id === 'tt') ov.remove(); };
+    $('#rf', ov).onclick = () => { ov.remove(); muat(); };
+    $('#lo', ov).onclick = async () => { await api({ aksi: 'logout', token: TOKEN }); LS.del('token'); LS.del('cache'); TOKEN = null; D = null; ov.remove(); login(); };
+    $('#gp', ov).onclick = () => {
+      $('.pane', ov).innerHTML = `<h2>Ganti PIN</h2><div class="fld"><label>PIN lama</label><input class="inp token" id="a" inputmode="numeric" maxlength="6" type="password"></div><div class="fld"><label>PIN baru (6 angka)</label><input class="inp token" id="b" inputmode="numeric" maxlength="6" type="password"></div><div id="m"></div><button class="btn pri full" id="s">Simpan</button><button class="btn ghost full" id="tt" style="margin-top:8px">Batal</button>`;
+      $('#s', ov).onclick = async () => { const r = await api({ aksi: 'gantiSandi', token: TOKEN, lama: $('#a', ov).value, baru: $('#b', ov).value }); $('#m', ov).innerHTML = r.ok ? '<div class="ok-box">PIN diganti.</div>' : `<div class="err">${esc(r.pesan)}</div>`; if (r.ok) setTimeout(() => ov.remove(), 1200); };
+    };
+  }
+  if (TOKEN && API) { if (D) draw(); muat(); } else login();
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 13 Desember 2026
+- **Database induk sekolah** di Google Spreadsheet (server `apps-script/Code.gs` v0.5.0): SEKOLAH, GURU, MAPEL, KELAS, SISWA, MENGAJAR, JADWAL, KALENDER, AKUN, PENGUMUMAN. Server CBT 0.4 ditingkatkan otomatis (PESERTA → SISWA, kolom PAKET baru).
+- **Akun & peran**: login guru/staf (sandi di-hash, wajib ganti saat pertama, sesi 6 jam, batas percobaan), peran admin/kepsek/wakakur/guru/bk, wali kelas & guru wali otomatis. Menu pembuatan akun guru, PIN orang tua, reset, dan isi otomatis wali.
+- **Sinkron Studio ↔ database**: admin mengirim data Studio; guru mengambil data sekolah terbaru.
+- **CBT berbasis hak**: jenis ujian (formatif, SLM, SAS, SAT, SAJ), elemen CP & TP; guru hanya untuk mapel & kelas yang diampu; sumatif akhir diajukan tim mapel lalu diperiksa, diterbitkan, atau dikembalikan wakakur; hasil sesuai peran (pembuat, wali kelas, guru wali, kepsek/wakakur).
+- **Portal orang tua** `ortu/`: NISN + PIN; pendamping, jadwal, agenda, nilai, pengumuman, ganti PIN.
+- Halaman pengawas bisa masuk dengan akun guru; murid bisa masuk dengan NISN.
+- Perbaikan: data bank soal bisa tertimpa kosong bila halaman Bank Soal dimuat ulang terlalu cepat.
+
 ## 0.4.2 — 13 Desember 2026
 - Menu Bank Soal & CBT: alur 3 langkah (① bank soal → ② paket → ③ server) dengan penjelasan di tiap tab.
 - Ubah soal: toolbar format (tebal, miring, garis bawah, pangkat, indeks) dan **alat gambar**: sisipkan, ganti, perkecil/perbesar, rata tengah/kiri, hapus; gambar bisa ditempel (Ctrl+V) atau diseret.

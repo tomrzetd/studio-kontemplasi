@@ -9,7 +9,7 @@
   let CB = null, tab = 'bank', F = { m: '', t: '', q: '' }, pilih = new Set(), loading = false;
   const uid = () => 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const simpan = () => Store.set('cbt', CB);
-  async function muat() { loading = true; CB = (await Store.get('cbt')) || { bank: [], paket: [], server: { url: '', key: '' } }; loading = false; if ((location.hash || '').slice(1) === 'cbt') route(); }
+  async function muat() { loading = true; while (!App.S()) await new Promise(r => setTimeout(r, 40)); CB = (await Store.get('cbt')) || { bank: [], paket: [], server: { url: '', key: '' } }; loading = false; if ((location.hash || '').slice(1) === 'cbt' && App.S()) route(); }
   const JN = { pg: 'Pilihan ganda', pgk: 'PG kompleks', bs: 'Benar–salah', isian: 'Isian', uraian: 'Uraian' };
   const g = () => App.GURU[App.S().guru];
   const mapelGuru = () => { const a = g() && g().ajar[0]; return a ? a.mapel : (D.mapel[0] || {}).id; };
@@ -20,11 +20,21 @@
   const base = () => location.href.replace(/[#?].*$/, '').replace(/index\.html$/, '');
   const linkUjian = () => base() + 'ujian/' + (depId() ? '?s=' + depId() : '?api=' + encodeURIComponent(apiUrl()));
   const linkPengawas = () => base() + 'ujian/pengawas.html' + (depId() ? '?s=' + depId() : '?api=' + encodeURIComponent(apiUrl()));
+  const prof = () => CB.server.profil || null;
+  const peranku = (...r) => { const p = prof(); if (!p) return !!CB.server.key && !CB.server.token; return p.peran.includes('admin') || r.some(x => p.peran.includes(x)); };
+  const pemutus = () => peranku('wakakur');
   async function api(body) {
-    if (!apiUrl()) return { ok: false, pesan: 'Alamat server belum diisi (tab Server).' };
-    try { const r = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); return await r.json(); }
-    catch (e) { return { ok: false, pesan: 'Tidak bisa menghubungi server: ' + e.message }; }
+    if (!apiUrl()) return { ok: false, pesan: 'Alamat server belum diisi (tab ③ Server & akun).' };
+    if (body.aksi !== 'ping' && body.aksi !== 'login' && !body.token && !body.kunci) { if (CB.server.token) body.token = CB.server.token; else if (CB.server.key) body.kunci = CB.server.key; }
+    try {
+      const r = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); const j = await r.json();
+      if (j && j.perluLogin) { CB.server.token = ''; CB.server.profil = null; simpan(); }
+      return j;
+    } catch (e) { return { ok: false, pesan: 'Tidak bisa menghubungi server: ' + e.message }; }
   }
+  const JU = { formatif: 'Formatif', slm: 'Sumatif lingkup materi', sas: 'Sumatif akhir semester (SAS)', sat: 'Sumatif akhir tahun (SAT)', saj: 'Sumatif akhir jenjang (SAJ)' };
+  const AKHIR = ['sas', 'sat', 'saj'];
+  const STC = { TERBIT: 'background:var(--ok2);color:var(--ok)', DIAJUKAN: 'background:#fff1d6;color:#a15c00', DIKEMBALIKAN: 'background:#fde4e1;color:#b42318' };
   const css = `<style>
   .cbt .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.cbt .tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}.cbt .tabs button.on{background:var(--pri);color:var(--on-pri,#fff);border-color:var(--pri)}
   .cbt .hint{margin:-4px 0 14px;padding:10px 14px;border-radius:12px;background:var(--soft);font-size:14px;line-height:1.5}
@@ -46,8 +56,8 @@
   /* ---------------- render ---------------- */
   function vCBT() {
     if (!CB) { if (!loading) muat(); return `<div class="page"><p>Memuat bank soal…</p></div>`; }
-    const tabs = [['bank', `① Bank soal (${CB.bank.length})`], ['paket', `② Paket ujian (${CB.paket.length})`], ['server', '③ Server & tautan'], ['panduan', 'Panduan']];
-    const hint = { bank: '<b>Bank soal</b> = gudang semua soal Anda, tersimpan di perangkat ini. Soal masuk ke sini lewat <b>Impor dari Word</b> atau <b>+ Soal baru</b>. Centang soal yang mau diujikan, lalu tekan <b>Buat paket</b>.', paket: '<b>Paket ujian</b> = satu ujian (mis. PSAJ IPA IX) berisi soal pilihan dari bank, kelas peserta, durasi, dan jadwal. Tekan <b>Terbitkan</b> agar murid bisa mengerjakan.', server: 'Hubungkan Studio dengan <b>server ujian</b> (Google Spreadsheet sekolah), lalu bagikan tautan ujian ke murid dan tautan pengawas ke guru pengawas.', panduan: 'Cara menulis soal di Word dan cara memasang server ujian.' }[tab];
+    const tabs = [['bank', `① Bank soal (${CB.bank.length})`], ['paket', `② Paket ujian (${CB.paket.length})`], ['server', '③ Server & akun'], ['panduan', 'Panduan']];
+    const hint = { bank: '<b>Bank soal</b> = gudang semua soal Anda, tersimpan di perangkat ini. Soal masuk ke sini lewat <b>Impor dari Word</b> atau <b>+ Soal baru</b>. Centang soal yang mau diujikan, lalu tekan <b>Buat paket</b>.', paket: '<b>Paket ujian</b> = satu ujian (mis. PSAJ IPA IX) berisi soal pilihan dari bank, kelas peserta, durasi, dan jadwal. Tekan <b>Terbitkan</b> agar murid bisa mengerjakan.', server: 'Hubungkan Studio dengan <b>server sekolah</b> (Google Spreadsheet = database induk), <b>masuk dengan akun Anda</b>, sinkronkan data sekolah, lalu bagikan tautan ujian, pengawas, dan portal orang tua.', panduan: 'Cara menulis soal di Word dan cara memasang server ujian.' }[tab];
     return `${css}<div class="page cbt"><div class="ph"><div><h1>Bank Soal & CBT</h1><p class="lede">Ujian berbasis komputer dalam tiga langkah: <b>① kumpulkan soal</b> → <b>② susun paket ujian</b> → <b>③ terbitkan ke server</b> dan bagikan tautannya.</p></div></div>
       <div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="hint">${hint}</p>
@@ -88,26 +98,54 @@
   }
   function vPaket() {
     return `<div class="tool"><button class="btn pri sm2" id="pnew">+ Paket baru</button><span class="note" style="margin:0">Pilih soal di tab Bank soal lalu tekan “Buat paket”, atau buat paket kosong di sini.</span></div>
-      ${CB.paket.length ? `<div class="pk">${CB.paket.map(p => `<div class="card"><div class="row" style="justify-content:space-between"><span class="chip">${esc(MN(p.mapel))}</span>${p.terbit ? `<span class="chip" style="background:var(--ok2);color:var(--ok)">Terbit · ${esc(p.terbit.id)}</span>` : '<span class="chip">Draf</span>'}</div>
+      ${CB.paket.length ? `<div class="pk">${CB.paket.map(p => `<div class="card"><div class="row" style="justify-content:space-between"><span class="chip">${esc(MN(p.mapel))} · ${esc(JU[p.jenis || 'formatif'].replace(/ \(.*\)/, ''))}</span>${p.terbit ? `<span class="chip" style="${STC[p.terbit.status || 'TERBIT'] || ''}">${esc(p.terbit.status === 'DIAJUKAN' ? 'Diajukan' : p.terbit.status === 'DIKEMBALIKAN' ? 'Dikembalikan' : 'Terbit')} · ${esc(p.terbit.id)}</span>` : '<span class="chip">Draf</span>'}</div>
         <h3 style="margin:8px 0 4px">${esc(p.judul)}</h3><p class="sm" style="margin:0">Kelas ${esc(p.kelas.join(', ') || '—')} · ${p.soal.length} soal · ${p.durasi} menit</p>
+        ${p.tp ? `<p class="sm" style="margin:4px 0 0">TP: ${esc(p.tp)}</p>` : ''}
         <p class="sm" style="margin:4px 0 0">${p.dibuka ? 'Dibuka ' + new Date(p.dibuka).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Dibuka saat diterbitkan'}${p.ditutup ? ' · ditutup ' + new Date(p.ditutup).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</p>
-        ${p.terbit ? `<p class="sm" style="margin:6px 0 0">Token awal: <b style="font-family:monospace;font-size:16px;letter-spacing:.1em">${esc(p.terbit.token)}</b> <span class="note">(berganti otomatis; lihat halaman pengawas)</span></p>` : ''}
-        <div class="row" style="margin-top:12px"><button class="btn sm2" data-pe="${p.id}">Ubah</button><button class="btn sm2" data-pv="${p.id}">Pratinjau</button><button class="btn pri sm2" data-pub="${p.id}">${p.terbit ? 'Terbitkan ulang' : 'Terbitkan'}</button><button class="btn sm2 danger" data-pd="${p.id}">Hapus</button></div></div>`).join('')}</div>`
-        : '<div class="card"><p>Belum ada paket.</p></div>'}`;
+        ${p.terbit && p.terbit.status !== 'DIAJUKAN' && p.terbit.token ? `<p class="sm" style="margin:6px 0 0">Token awal: <b style="font-family:monospace;font-size:16px;letter-spacing:.1em">${esc(p.terbit.token)}</b> <span class="note">(berganti otomatis; lihat halaman pengawas)</span></p>` : ''}
+        <div class="row" style="margin-top:12px"><button class="btn sm2" data-pe="${p.id}">Ubah</button><button class="btn sm2" data-pv="${p.id}">Pratinjau</button><button class="btn pri sm2" data-pub="${p.id}">${labelTerbit(p)}</button><button class="btn sm2 danger" data-pd="${p.id}">Hapus</button></div></div>`).join('')}</div>`
+        : '<div class="card"><p>Belum ada paket di perangkat ini.</p></div>'}
+      <section class="card" style="margin-top:16px"><div class="ch"><h2>Paket di server sekolah</h2><button class="btn sm2" id="srf">${apiUrl() ? 'Muat' : 'Atur server dulu'}</button></div>
+      <div id="slist" class="note">${pemutus() ? 'Sebagai wakakur/admin, Anda memeriksa dan menerbitkan sumatif akhir yang <b>diajukan</b> tim mapel di sini.' : 'Paket yang Anda terbitkan atau ajukan, beserta status dan hasilnya.'}</div></section>`;
   }
+  const labelTerbit = p => (AKHIR.includes(p.jenis) && !pemutus()) ? (p.terbit ? 'Ajukan ulang' : 'Ajukan ke wakakur') : (p.terbit ? 'Terbitkan ulang' : 'Terbitkan');
   function vServer() {
-    const s = CB.server;
-    return `<div class="cols2"><section class="card"><div class="ch"><h2>Server ujian</h2></div>
+    const s = CB.server, p = prof();
+    const PL = { admin: 'Admin', kepsek: 'Kepala sekolah', wakakur: 'Wakakur', guru: 'Guru mapel', bk: 'Guru BK', walikelas: 'Wali kelas', guruwali: 'Guru wali' };
+    const akun = p ? `<div class="row" style="align-items:center"><div class="av" style="width:44px;height:44px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800">${esc(App.initials ? App.initials(p.nama) : p.nama.slice(0, 2))}</div><div style="flex:1"><b>${esc(p.nama)}</b><br><span class="note">${esc(p.username)}</span></div><button class="btn sm2" id="gs">Ganti sandi</button><button class="btn sm2" id="lo">Keluar</button></div>
+        <div class="row" style="margin-top:10px">${p.peran.map(r => `<span class="chip">${esc(PL[r] || r)}</span>`).join('')}</div>
+        ${p.ajar.length ? `<p class="sm" style="margin:10px 0 0"><b>Mengajar:</b> ${p.ajar.map(a => `${esc(MN(a.mapel))} (${esc(a.kelas.join(', '))})`).join(' · ')}</p>` : ''}
+        ${p.kelasWali.length ? `<p class="sm" style="margin:4px 0 0"><b>Wali kelas:</b> ${esc(p.kelasWali.join(', '))}</p>` : ''}${p.dampingan ? `<p class="sm" style="margin:4px 0 0"><b>Guru wali:</b> ${p.dampingan} murid dampingan</p>` : ''}
+        <p class="note">Hak Anda: ${hakTeks(p)}</p>`
+      : `<p class="sm">Masuk dengan akun dari admin sekolah (nama pengguna + kata sandi).</p>
+        <div class="fld"><label for="lu">Nama pengguna</label><input id="lu" autocomplete="username"></div>
+        <div class="fld" style="margin-top:8px"><label for="lp">Kata sandi</label><input id="lp" type="password" autocomplete="current-password"></div>
+        <button class="btn pri sm2" id="li" style="margin-top:10px">Masuk</button>
+        <details style="margin-top:12px"><summary class="note">Admin tanpa akun (kunci admin)</summary><div class="fld" style="margin-top:8px"><label for="sk">Kunci admin</label><input id="sk" type="password" value="${esc(s.key || '')}" placeholder="dari menu Sekolah → Tampilkan kunci"></div><button class="btn sm2" id="skb" style="margin-top:8px">Simpan kunci</button></details>`;
+    return `<div class="cols2"><section class="card"><div class="ch"><h2>Server sekolah</h2></div>
       <div class="fld"><label for="su">URL web app Apps Script (berakhiran /exec)</label><input id="su" value="${esc(s.url)}" placeholder="https://script.google.com/macros/s/…/exec"></div>
-      <div class="fld" style="margin-top:10px"><label for="sk">Kunci admin</label><input id="sk" type="password" value="${esc(s.key)}" placeholder="dari menu CBT → Tampilkan kunci"></div>
       <div class="row" style="margin-top:12px"><button class="btn pri sm2" id="sv">Simpan & tes</button><a class="btn sm2" href="apps-script/Code.gs" download>Unduh Code.gs</a></div><div id="sres" class="note"></div>
-      <p class="note">Belum punya server? Lihat langkah <b>Memasang server</b> di tab Panduan format.</p></section>
-      <section class="card"><div class="ch"><h2>Tautan untuk dibagikan</h2></div>${apiUrl() ? `
-      <div class="fld"><label>Halaman ujian murid</label><div class="lnk"><input readonly value="${esc(linkUjian())}"><button class="btn sm2" data-cp="${esc(linkUjian())}">Salin</button></div></div>
-      <div class="fld" style="margin-top:10px"><label>Halaman pengawas</label><div class="lnk"><input readonly value="${esc(linkPengawas())}"><button class="btn sm2" data-cp="${esc(linkPengawas())}">Salin</button><a class="btn sm2" href="${esc(linkPengawas())}" target="_blank" rel="noopener">Buka</a></div></div>
-      <p class="note">Murid cukup membuka tautan ujian, memasukkan nomor peserta dan token. Pengawas memakai kunci pengawas.</p>` : '<p class="note">Isi URL server dulu.</p>'}</section></div>
-      <section class="card" style="margin-top:16px"><div class="ch"><h2>Paket di server</h2><button class="btn sm2" id="srf">Muat</button></div><div id="slist" class="note">Tekan “Muat” untuk melihat paket, status, dan hasil.</div></section>`;
+      <p class="note">Belum punya server? Lihat <b>Memasang server</b> di tab Panduan.</p></section>
+      <section class="card"><div class="ch"><h2>Akun saya</h2></div>${apiUrl() ? akun : '<p class="note">Isi URL server dulu.</p>'}</section></div>
+      ${apiUrl() && (p || s.key) ? `<section class="card" style="margin-top:16px"><div class="ch"><h2>Data sekolah (database induk)</h2></div>
+      <p class="sm">Database induk di Spreadsheet sekolah menyimpan guru, mapel, kelas, jadwal, kalender, siswa, dan akun. Studio di perangkat ini bisa mengambil data terbaru darinya.</p>
+      <div class="row"><button class="btn pri sm2" id="tarik">Ambil data dari database</button>${peranku('admin') ? '<button class="btn sm2" id="kirim">Kirim data Studio ke database</button>' : ''}</div>
+      <p class="note">${peranku('admin') ? '“Kirim” mengganti tabel GURU, MAPEL, KELAS, MENGAJAR, JADWAL, KALENDER di spreadsheet dengan data Studio ini (peran guru, wali kelas, siswa, dan akun tidak diubah). Pakai sekali saat awal, selanjutnya edit langsung di spreadsheet.' : 'Mengambil data mengganti data guru, jadwal, dan kalender di Studio perangkat ini.'}</p></section>` : ''}
+      <section class="card" style="margin-top:16px"><div class="ch"><h2>Tautan untuk dibagikan</h2></div>${apiUrl() ? `
+      ${[['Halaman ujian murid', linkUjian()], ['Halaman pengawas', linkPengawas()], ['Portal orang tua', linkOrtu()]].map(([l, u]) => `<div class="fld" style="margin-top:8px"><label>${l}</label><div class="lnk"><input readonly value="${esc(u)}"><button class="btn sm2" data-cp="${esc(u)}">Salin</button><a class="btn sm2" href="${esc(u)}" target="_blank" rel="noopener">Buka</a></div></div>`).join('')}
+      <p class="note">Murid: nomor peserta/NISN + token. Pengawas: akun guru atau kunci pengawas. Orang tua: NISN anak + PIN (dibuat admin lewat menu Sekolah → Buat PIN orang tua).</p>` : '<p class="note">Isi URL server dulu.</p>'}</section>`;
   }
+  function hakTeks(p) {
+    const h = [];
+    if (p.peran.includes('admin')) h.push('semua data dan pengaturan');
+    if (p.peran.includes('kepsek')) h.push('melihat semua paket & hasil');
+    if (p.peran.includes('wakakur')) h.push('memeriksa & menerbitkan sumatif akhir, melihat semua hasil');
+    if (p.peran.includes('guru')) h.push('membuat formatif/sumatif lingkup materi untuk mapel & kelas yang diampu, menyusun sumatif akhir bersama tim mapel');
+    if (p.peran.includes('walikelas')) h.push('melihat hasil semua mapel di kelas perwalian');
+    if (p.peran.includes('guruwali')) h.push('melihat hasil murid dampingan');
+    h.push('mengawasi ujian'); return h.join('; ') + '.';
+  }
+  const linkOrtu = () => base() + 'ortu/' + (depId() ? '?s=' + depId() : '?api=' + encodeURIComponent(apiUrl()));
   function vPanduan() {
     return `<div class="cols2"><section class="card"><div class="ch"><h2>Format soal di Word</h2><a class="btn pri sm2" href="cbt/contoh-format-soal.docx" download>Unduh contoh .docx</a></div>
       <ol class="sm" style="line-height:1.7"><li>Setiap soal diawali nomor: <code>1.</code> <code>2.</code> … (atau penomoran otomatis Word).</li>
@@ -121,14 +159,15 @@
       <li><b>Gambar</b>: sisipkan biasa (PNG/JPG). Gambar berposisi bebas (<i>floating</i>) dipasang otomatis ke soal terdekat — periksa di layar review. Gambar yang dirangkai dari Shapes/Text Box sebaiknya diganti satu gambar utuh.</li>
       <li><b>Rumus</b>: pakai Insert → Equation. Rumus MathType lama hanya terbaca sebagai gambar.</li>
       <li>Format lembar soal sekolah biasa (kop, petunjuk, penomoran otomatis, pilihan dua kolom “A. … C. …”) sudah dikenali; petunjuk sebelum soal nomor 1 diabaikan.</li></ol></section>
-      <section class="card"><div class="ch"><h2>Memasang server (sekali saja)</h2></div><ol class="sm" style="line-height:1.7">
-      <li>Buat Google Spreadsheet baru → <b>Extensions → Apps Script</b>.</li>
-      <li>Hapus isi editor, tempel isi <a href="apps-script/Code.gs" download>Code.gs</a>, simpan.</li>
-      <li>Kembali ke spreadsheet, muat ulang, pilih menu <b>CBT → 1. Siapkan sistem</b> dan beri izin.</li>
-      <li>Ganti isi sheet <b>PESERTA</b> dengan data sekolah (contoh bawaan fiktif).</li>
-      <li><b>Deploy → New deployment → Web app</b>: Execute as <i>Me</i>, Who has access <i>Anyone</i>. Salin URL /exec ke tab Server.</li>
-      <li>Menu <b>CBT → 2</b> menampilkan kunci admin (untuk Studio) dan kunci pengawas.</li></ol>
-      <p class="note">Token tiap paket berganti otomatis setiap 15 menit. Murid yang meninggalkan halaman ujian akan terkunci sampai pengawas memberi kode buka (terlihat di halaman pengawas).</p></section></div>`;
+      <section class="card"><div class="ch"><h2>Memasang server sekolah (sekali saja)</h2></div><ol class="sm" style="line-height:1.7">
+      <li>Buat Google Spreadsheet baru → <b>Extensions → Apps Script</b>. Tempel isi <a href="apps-script/Code.gs" download>Code.gs</a>, simpan.</li>
+      <li>Muat ulang spreadsheet → menu <b>Sekolah → 1. Siapkan / perbarui sistem</b> → beri izin.</li>
+      <li><b>Deploy → New deployment → Web app</b>: Execute as <i>Me</i>, Who has access <i>Anyone</i>. Salin URL /exec ke tab ③.</li>
+      <li>Admin: di tab ③ buka “Admin tanpa akun”, isi <b>kunci admin</b> (menu Sekolah → 2), lalu <b>Kirim data Studio ke database</b>.</li>
+      <li>Di spreadsheet: lengkapi <b>GURU.Peran</b> (admin, kepsek, wakakur, guru, bk), <b>KELAS.Wali kelas</b>, <b>SISWA</b> (NISN, guru wali) — atau menu <b>Isi otomatis wali kelas & guru wali</b> untuk awal.</li>
+      <li>Menu <b>Buat akun guru & staf</b> (sheet CETAK_AKUN) dan <b>Buat PIN orang tua</b> (sheet CETAK_PIN). Bagikan, lalu hapus sheet cetaknya.</li>
+      <li>Guru masuk di tab ③ dengan akunnya; orang tua membuka <b>Portal orang tua</b>.</li></ol>
+      <p class="note">Token tiap paket berganti otomatis setiap 15 menit. Murid yang meninggalkan halaman ujian terkunci sampai pengawas memberi kode buka.</p></section></div>`;
   }
 
   /* ---------------- bind ---------------- */
@@ -163,58 +202,117 @@
     $('#bi').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const ids = new Set(CB.bank.map(q => q.id)); const add = (j.bank || []).filter(q => q.id && !ids.has(q.id)); CB.bank = CB.bank.concat(add); simpan(); App.toast(`${add.length} soal ditambahkan`); route(); } catch (x) { App.toast('Berkas bank soal tidak valid'); } };
   }
   function paketBaru(qs = []) {
-    const a = g() && g().ajar[0];
-    return { id: 'pk' + Date.now().toString(36), judul: '', mapel: qs[0] ? qs[0].mapel : mapelGuru(), kelas: a ? a.kelas.slice() : [], durasi: 60, dibuka: '', ditutup: '', acakSoal: true, acakOpsi: true, maksPelanggaran: 3, tampilkanNilai: false, soal: qs.map(q => JSON.parse(JSON.stringify(q))), terbit: null };
+    const p = prof(), a = p && p.ajar[0] ? p.ajar[0] : (g() && g().ajar[0]);
+    const mapel = qs[0] ? qs[0].mapel : (a ? a.mapel : mapelGuru());
+    return { id: 'pk' + Date.now().toString(36), judul: '', jenis: 'formatif', elemen: '', tp: '', tampilOrtu: true, mapel, kelas: a && a.mapel === mapel ? a.kelas.slice() : [], durasi: 60, dibuka: '', ditutup: '', acakSoal: true, acakOpsi: true, maksPelanggaran: 3, tampilkanNilai: false, soal: qs.map(q => JSON.parse(JSON.stringify(q))), terbit: null };
   }
   function bindPaket(m) {
     $('#pnew').onclick = () => editPaket(paketBaru(), true);
     const P = id => CB.paket.find(p => p.id === id);
     m.querySelectorAll('[data-pe]').forEach(b => b.onclick = () => editPaket(JSON.parse(JSON.stringify(P(b.dataset.pe)))));
     m.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => App.dialog('Hapus paket?', '<p>Paket dihapus dari perangkat ini. Paket yang sudah terbit tetap ada di server sampai dinonaktifkan.</p>', [['Hapus', ov => { CB.paket = CB.paket.filter(p => p.id !== b.dataset.pd); simpan(); ov.remove(); route(); }]]));
-    m.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { const p = P(b.dataset.pv); try { localStorage.setItem('cbt:preview', JSON.stringify({ paket: { ...p, mapel: MN(p.mapel) }, soal: p.soal })); } catch (e) { return App.toast('Soal terlalu besar untuk pratinjau'); } window.open('ujian/?preview=1', '_blank'); });
+    m.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => pratinjau(P(b.dataset.pv)));
     m.querySelectorAll('[data-pub]').forEach(b => b.onclick = () => terbitkan(P(b.dataset.pub)));
+    $('#srf').onclick = () => apiUrl() ? muatServer() : (tab = 'server', route());
   }
+  function pratinjau(p) { try { localStorage.setItem('cbt:preview', JSON.stringify({ paket: { ...p, mapel: MN(p.mapel) }, soal: p.soal })); } catch (e) { return App.toast('Soal terlalu besar untuk pratinjau'); } window.open('ujian/?preview=1', '_blank'); }
   async function terbitkan(p, paksa) {
     if (!p.soal.length) return App.toast('Paket belum berisi soal');
     if (!p.judul || !p.kelas.length) return App.toast('Isi judul dan kelas paket dulu');
-    if (!apiUrl() || !CB.server.key) { tab = 'server'; route(); return App.toast('Isi URL server dan kunci admin dulu'); }
+    if (!apiUrl() || (!CB.server.token && !CB.server.key)) { tab = 'server'; route(); return App.toast('Atur server dan masuk dengan akun Anda dulu'); }
     const bad = p.soal.filter(q => (q.jenis === 'pg' || q.jenis === 'bs') && !q.kunci || q.jenis === 'pgk' && !(q.kunci || []).length || q.jenis === 'isian' && !(q.kunci || []).length);
-    if (bad.length && !paksa) return App.dialog('Ada soal tanpa kunci', `<p>${bad.length} soal belum punya kunci jawaban, sehingga akan selalu dinilai salah.</p>`, [['Tetap terbitkan', ov => { ov.remove(); terbitkan(p, 'kunci'); }]]);
-    App.toast('Menerbitkan…');
-    const body = { aksi: 'publikasi', kunci: CB.server.key, paksa: paksa === true, paket: { id: p.terbit ? p.terbit.id : undefined, judul: p.judul, mapel: MN(p.mapel), kelas: p.kelas, durasi: p.durasi, dibuka: p.dibuka ? new Date(p.dibuka).toISOString() : undefined, ditutup: p.ditutup ? new Date(p.ditutup).toISOString() : undefined, acakSoal: p.acakSoal, acakOpsi: p.acakOpsi, maksPelanggaran: p.maksPelanggaran, tampilkanNilai: p.tampilkanNilai, guru: g() ? g().nama : '' }, soal: p.soal.map(q => ({ id: q.id, jenis: q.jenis, teks: q.teks, opsi: q.opsi, kunci: q.kunci, skor: q.skor, pembahasan: q.pembahasan })) };
+    if (bad.length && !paksa) return App.dialog('Ada soal tanpa kunci', `<p>${bad.length} soal belum punya kunci jawaban, sehingga akan selalu dinilai salah.</p>`, [['Tetap lanjut', ov => { ov.remove(); terbitkan(p, 'kunci'); }]]);
+    App.toast('Mengirim ke server…');
+    const body = { aksi: 'publikasi', paksa: paksa === true, paket: { id: p.terbit ? p.terbit.id : undefined, judul: p.judul, jenis: p.jenis || 'formatif', mapel: MN(p.mapel), kodeMapel: p.mapel, elemen: p.elemen || '', tp: p.tp || '', tampilOrtu: p.tampilOrtu !== false, kelas: p.kelas, durasi: p.durasi, dibuka: p.dibuka ? new Date(p.dibuka).toISOString() : undefined, ditutup: p.ditutup ? new Date(p.ditutup).toISOString() : undefined, acakSoal: p.acakSoal, acakOpsi: p.acakOpsi, maksPelanggaran: p.maksPelanggaran, tampilkanNilai: p.tampilkanNilai, guru: prof() ? prof().nama : (g() ? g().nama : '') }, soal: p.soal.map(q => ({ id: q.id, jenis: q.jenis, teks: q.teks, opsi: q.opsi, kunci: q.kunci, skor: q.skor, pembahasan: q.pembahasan })) };
     const r = await api(body);
-    if (r.perluPaksa) return App.dialog('Paket sudah dikerjakan murid', `<p>${esc(r.pesan)}</p>`, [['Tetap terbitkan ulang', ov => { ov.remove(); terbitkan(p, true); }]]);
-    if (!r.ok) return App.toast(r.pesan || 'Gagal menerbitkan');
-    p.terbit = { id: r.id, token: r.token, waktu: new Date().toISOString() }; simpan(); route();
+    if (r.perluPaksa) return App.dialog('Paket sudah dikerjakan murid', `<p>${esc(r.pesan)}</p>`, [['Tetap kirim ulang', ov => { ov.remove(); terbitkan(p, true); }]]);
+    if (!r.ok) return App.dialog('Belum bisa dikirim', `<p>${esc(r.pesan || 'Gagal')}</p>${r.perluLogin ? '<p class="note">Masuk lagi di tab ③ Server & akun.</p>' : ''}`);
+    p.terbit = { id: r.id, token: r.token, status: r.status, waktu: new Date().toISOString() }; simpan(); route();
+    if (r.status === 'DIAJUKAN') return App.dialog('Paket diajukan', `<p><b>${esc(p.judul)}</b> (${r.jumlah} soal) sudah dikirim ke server dan menunggu <b>wakakur</b> memeriksa serta menerbitkannya. Murid belum bisa mengerjakan.</p><p class="note">Selama belum diterbitkan, Anda masih bisa mengubah dan mengajukan ulang.</p>`);
     App.dialog('Paket terbit', `<p><b>${esc(p.judul)}</b> sudah ada di server (${r.jumlah} soal).</p><p>ID paket: <code>${esc(r.id)}</code><br>Token awal: <b style="font:700 22px monospace;letter-spacing:.15em">${esc(r.token)}</b></p><p class="note">Token berganti otomatis. Pengawas melihat token terbaru di halaman pengawas.</p><div class="lnk"><input readonly value="${esc(linkUjian())}"><button class="btn sm2" data-cp="${esc(linkUjian())}">Salin tautan ujian</button></div>`);
   }
   function bindServer(m) {
     $('#sv').onclick = async () => {
-      CB.server.url = $('#su').value.trim(); CB.server.key = $('#sk').value.trim(); simpan();
+      CB.server.url = $('#su').value.trim(); simpan();
       const r = await api({ aksi: 'ping' });
-      $('#sres').innerHTML = r.ok ? `<span style="color:var(--ok)">✓ Tersambung ke <b>${esc(r.sekolah)}</b> (server v${esc(r.versi)})</span>` : `<span class="danger">${esc(r.pesan)}</span>`;
-      if (r.ok) { const t = $('#sres').innerHTML; route(); $('#sres').innerHTML = t; }
+      const t = r.ok ? `<span style="color:var(--ok)">✓ Tersambung ke <b>${esc(r.sekolah)}</b> (server v${esc(r.versi)})${/^0\.4/.test(r.versi) ? ' — perbarui Code.gs ke versi terbaru untuk akun & database induk' : ''}</span>` : `<span class="danger">${esc(r.pesan)}</span>`;
+      route(); $('#sres').innerHTML = t;
     };
-    $('#srf').onclick = muatServer;
+    const li = $('#li'); if (li) { const go = async () => {
+      li.disabled = true; const r = await api({ aksi: 'login', username: $('#lu').value.trim(), password: $('#lp').value });
+      li.disabled = false; if (!r.ok) return App.toast(r.pesan || 'Gagal masuk');
+      CB.server.token = r.token; CB.server.profil = r.profil; simpan();
+      const S = App.S(); if (S && (S.gl || []).some(x => String(x.kode) === String(r.profil.kode))) { S.guru = S.gl.find(x => String(x.kode) === String(r.profil.kode)).kode; App.save(); }
+      route(); App.toast('Selamat datang, ' + r.profil.nama);
+      if (r.profil.wajibGanti) gantiSandi(true);
+    }; li.onclick = go; $('#lp').onkeydown = e => { if (e.key === 'Enter') go(); }; }
+    const skb = $('#skb'); if (skb) skb.onclick = () => { CB.server.key = $('#sk').value.trim(); simpan(); route(); App.toast('Kunci admin disimpan'); };
+    const lo = $('#lo'); if (lo) lo.onclick = async () => { await api({ aksi: 'logout' }); CB.server.token = ''; CB.server.profil = null; simpan(); route(); };
+    const gs = $('#gs'); if (gs) gs.onclick = () => gantiSandi(false);
+    const tr = $('#tarik'); if (tr) tr.onclick = tarikData;
+    const ki = $('#kirim'); if (ki) ki.onclick = kirimData;
+  }
+  function gantiSandi(wajib) {
+    const ov = App.dialog(wajib ? 'Ganti sandi awal' : 'Ganti kata sandi', `${wajib ? '<p>Ini sandi awal dari admin. Ganti dengan sandi milik Anda sendiri (minimal 8 karakter).</p>' : ''}
+      <div class="fld"><label>Sandi lama</label><input id="g1" type="password" autocomplete="current-password"></div><div class="fld" style="margin-top:8px"><label>Sandi baru</label><input id="g2" type="password" autocomplete="new-password"></div><div class="fld" style="margin-top:8px"><label>Ulangi sandi baru</label><input id="g3" type="password" autocomplete="new-password"></div>`,
+      [['Simpan', async ov => { if ($('#g2', ov).value !== $('#g3', ov).value) return App.toast('Sandi baru tidak sama'); const r = await api({ aksi: 'gantiSandi', lama: $('#g1', ov).value, baru: $('#g2', ov).value }); if (!r.ok) return App.toast(r.pesan); CB.server.profil.wajibGanti = false; simpan(); ov.remove(); App.toast('Sandi diganti'); }]]);
+  }
+  function dataStudio() {
+    const S = App.S(), gl = S.gl || D.guru;
+    const jadwal = D.jadwal.map(s => s.jenis === 'kbm' ? { ...s, isi: Object.fromEntries(D.kelas.map(k => [k, App.cell(s, k) || [0, '']]).filter(([, v]) => v && v[0])) } : { ...s });
+    return { sekolah: D.sekolah, mapel: D.mapel, kelas: D.kelas, hari: D.hari, guru: gl.map(g => ({ kode: g.kode, nama: g.nama, gol: g.gol, tugas: g.tugas, nip: g.nip || '', ajar: g.ajar })), jadwal, events: S.events || D.events };
+  }
+  function kirimData() {
+    const d = dataStudio();
+    App.dialog('Kirim data ke database induk?', `<p>${d.guru.length} guru, ${d.mapel.length} mapel, ${d.kelas.length} kelas, ${d.jadwal.length} slot jadwal, dan ${d.events.length} agenda kalender dari Studio ini akan <b>menggantikan</b> tabel yang sama di spreadsheet sekolah.</p><p class="note">Peran guru, wali kelas, data siswa, dan akun tidak berubah.</p>`, [['Kirim', async ov => {
+      ov.remove(); App.toast('Mengirim…'); const r = await api({ aksi: 'kirimDataSekolah', data: d });
+      App.toast(r.ok ? `Terkirim: ${r.guru} guru, ${r.mengajar} penugasan, ${r.jadwal} baris jadwal` : r.pesan);
+    }]]);
+  }
+  async function tarikData(konfirm) {
+    const r = await api({ aksi: 'dataSekolah' }); if (!r.ok) return App.toast(r.pesan);
+    const d = r.data;
+    if (!d.guru.length) return App.toast('Database induk belum berisi data guru. Admin perlu “Kirim data Studio ke database” dulu.');
+    App.dialog('Ambil data dari database?', `<p>Data Studio di perangkat ini akan diganti dengan data sekolah: ${d.guru.length} guru, ${d.mapel.length} mapel, ${d.kelas.length} kelas, ${d.jadwal.length} slot jadwal, ${d.events.length} agenda.</p><p class="note">Perubahan jadwal/guru yang hanya ada di perangkat ini akan tertimpa. Bank soal & paket tidak berubah. Halaman dimuat ulang.</p>`, [['Ambil & terapkan', ov => {
+      const S = App.S(), lama = Object.fromEntries((S.gl || []).map(g => [String(g.kode), g]));
+      S.gl = d.guru.map(g => { const o = lama[String(g.kode)] || {}; return { ...g, libur: o.libur || [], pref: o.pref || [], maxHari: o.maxHari || 0, nip: g.nip || o.nip || '' }; });
+      S.jedit = {}; S.jgen = null; S.jgenMeta = null; S.events = d.events;
+      const me = prof(); if (me && S.gl.some(x => String(x.kode) === String(me.kode))) S.guru = S.gl.find(x => String(x.kode) === String(me.kode)).kode;
+      App.save();
+      try { localStorage.setItem('sk-induk', JSON.stringify({ sekolah: d.sekolah, mapel: d.mapel.map(m => ({ ...(D.mapel.find(x => x.id === m.id) || {}), ...m, kktp: (D.mapel.find(x => x.id === m.id) || {}).kktp })), kelas: d.kelas, guru: d.guru, jadwal: d.jadwal, events: d.events, ...(d.hari ? { hari: d.hari } : {}), sinkron: new Date().toISOString() })); } catch (e) { return App.toast('Penyimpanan browser penuh'); }
+      ov.remove(); setTimeout(() => location.reload(), 300);
+    }]]);
   }
   async function muatServer() {
     const el = $('#slist'); el.textContent = 'Memuat…';
-    const r = await api({ aksi: 'daftarPaket', kunci: CB.server.key });
+    const r = await api({ aksi: 'daftarPaket' });
     if (!r.ok) { el.innerHTML = `<span class="danger">${esc(r.pesan)}</span>`; return; }
-    el.innerHTML = r.paket.length ? `<table class="tbl"><tr><th>Paket</th><th>Kelas</th><th>Status</th><th>Murid</th><th></th></tr>${r.paket.map(p => `<tr><td><b>${esc(p.judul)}</b><br><span class="note">${esc(p.id)} · ${p.jumlah} soal · token ${esc(p.token)}</span></td><td>${esc(p.kelas.join(', '))}</td><td>${p.aktif ? (p.dibukaSekarang ? '<span class="chip" style="background:var(--ok2);color:var(--ok)">Dibuka</span>' : '<span class="chip">Terjadwal/ditutup</span>') : '<span class="chip">Nonaktif</span>'}</td><td>${p.sesi.aktif} mengerjakan · ${p.sesi.terkunci} terkunci · ${p.sesi.selesai} selesai</td><td><button class="btn sm2" data-tg="${esc(p.id)}" data-on="${p.aktif ? 0 : 1}">${p.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> <button class="btn sm2" data-hs="${esc(p.id)}">Hasil</button></td></tr>`).join('')}</table>` : 'Belum ada paket di server.';
-    el.querySelectorAll('[data-tg]').forEach(b => b.onclick = async () => { const x = await api({ aksi: 'aturPaket', kunci: CB.server.key, id: b.dataset.tg, aktif: b.dataset.on === '1' }); if (!x.ok) App.toast(x.pesan); muatServer(); });
+    const urut = { DIAJUKAN: 0, DIKEMBALIKAN: 1, TERBIT: 2 };
+    const ps = r.paket.sort((a, b) => (urut[a.status] ?? 3) - (urut[b.status] ?? 3));
+    el.innerHTML = ps.length ? `<table class="tbl"><tr><th>Paket</th><th>Kelas</th><th>Status</th><th>Murid</th><th></th></tr>${ps.map(p => `<tr><td><b>${esc(p.judul)}</b><br><span class="note">${esc(p.jenisLabel || '')} · ${esc(p.mapel)} · ${p.jumlah} soal · oleh ${esc(p.guru || p.pembuat || '—')}${p.tp ? ' · TP: ' + esc(p.tp) : ''}</span></td><td>${esc(p.kelas.join(', '))}</td>
+      <td><span class="chip" style="${STC[p.status] || ''}">${esc(p.status === 'TERBIT' ? (p.aktif ? (p.dibukaSekarang ? 'Dibuka' : 'Terjadwal/ditutup') : 'Nonaktif') : p.status === 'DIAJUKAN' ? 'Menunggu wakakur' : 'Dikembalikan')}</span>${p.token ? `<br><span class="note">token ${esc(p.token)}</span>` : ''}</td>
+      <td>${p.sesi.aktif} mengerjakan · ${p.sesi.terkunci} terkunci · ${p.sesi.selesai} selesai</td>
+      <td style="white-space:nowrap">${p.status === 'DIAJUKAN' && pemutus() ? `<button class="btn sm2" data-cek="${esc(p.id)}">Periksa</button> <button class="btn pri sm2" data-ok="${esc(p.id)}">Setujui & terbitkan</button> <button class="btn sm2 danger" data-no="${esc(p.id)}">Kembalikan</button>` : ''}
+      ${p.status === 'TERBIT' ? `<button class="btn sm2" data-tg="${esc(p.id)}" data-on="${p.aktif ? 0 : 1}">${p.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> ` : ''}<button class="btn sm2" data-hs="${esc(p.id)}">Hasil</button></td></tr>`).join('')}</table>` : 'Belum ada paket yang bisa Anda lihat di server.';
+    el.querySelectorAll('[data-tg]').forEach(b => b.onclick = async () => { const x = await api({ aksi: 'aturPaket', id: b.dataset.tg, aktif: b.dataset.on === '1' }); if (!x.ok) App.toast(x.pesan); muatServer(); });
     el.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => hasil(b.dataset.hs));
+    el.querySelectorAll('[data-cek]').forEach(b => b.onclick = async () => { const x = await api({ aksi: 'paketDetail', id: b.dataset.cek }); if (!x.ok) return App.toast(x.pesan); pratinjau({ ...x.paket, mapel: x.paket.kodeMapel || '', soal: x.soal, kelas: x.paket.kelas }); });
+    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => {
+      const p = ps.find(x => x.id === b.dataset.ok); const loc = v => v ? new Date(new Date(v).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+      App.dialog('Setujui & terbitkan', `<p><b>${esc(p.judul)}</b> · ${esc(p.kelas.join(', '))}</p><div class="row"><div class="fld"><label>Dibuka</label><input id="ad" type="datetime-local" value="${loc(p.dibuka)}"></div><div class="fld"><label>Ditutup</label><input id="at" type="datetime-local" value="${loc(p.ditutup)}"></div><div class="fld"><label>Durasi (menit)</label><input id="adu" type="number" value="${p.durasi}" style="width:90px"></div></div>`,
+        [['Terbitkan', async ov => { const x = await api({ aksi: 'setujui', id: p.id, dibuka: $('#ad', ov).value ? new Date($('#ad', ov).value).toISOString() : undefined, ditutup: $('#at', ov).value ? new Date($('#at', ov).value).toISOString() : undefined, durasi: +$('#adu', ov).value || p.durasi }); if (!x.ok) return App.toast(x.pesan); ov.remove(); App.toast('Terbit · token ' + x.token); muatServer(); }]]);
+    });
+    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => App.dialog('Kembalikan ke tim mapel', '<div class="fld"><label>Catatan perbaikan</label><textarea id="cat" rows="3"></textarea></div>', [['Kembalikan', async ov => { const x = await api({ aksi: 'setujui', id: b.dataset.no, tolak: true, catatan: $('#cat', ov).value }); if (!x.ok) return App.toast(x.pesan); ov.remove(); muatServer(); }]]));
   }
   async function hasil(id) {
-    const r = await api({ aksi: 'hasil', kunci: CB.server.key, id });
+    const r = await api({ aksi: 'hasil', id });
     if (!r.ok) return App.toast(r.pesan);
     const hs = r.hasil.sort((a, b) => String(a.kelas).localeCompare(b.kelas) || String(a.nama).localeCompare(b.nama));
     const nilaiObj = h => h.maksObj ? Math.round(h.obj / h.maksObj * 10000) / 100 : 0;
     const rata = hs.length ? Math.round(hs.reduce((s, h) => s + nilaiObj(h), 0) / hs.length * 100) / 100 : 0;
-    const ov = App.dialog(`Hasil ${id}`, `<p class="sm">${hs.length} murid · rata-rata nilai objektif <b>${rata}</b>. Skor uraian diisi guru di sheet HASIL (kolom H); nilai akhir dihitung otomatis di spreadsheet.</p>
+    return App.dialog(`Hasil ${id}`, `<p class="sm">${hs.length} murid yang boleh Anda lihat · rata-rata nilai objektif <b>${rata}</b>. Skor uraian diisi di sheet HASIL (kolom H); nilai akhir dihitung otomatis.</p>
       <table class="tbl"><tr><th>Kelas</th><th>Nama</th><th>Nilai objektif</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Pelanggaran</th></tr>${hs.map(h => `<tr><td>${esc(h.kelas)}</td><td>${esc(h.nama)}</td><td><b>${nilaiObj(h)}</b></td><td>${h.benar}</td><td>${h.salah}</td><td>${h.kosong}</td><td>${h.pelanggaran}</td></tr>`).join('')}</table>`,
       [['Unduh Excel', () => download(XL.writeXlsx({ Hasil: [['Kelas', 'ID', 'Nama', 'Skor objektif', 'Maks objektif', 'Nilai objektif', 'Benar', 'Salah', 'Kosong', 'Pelanggaran']].concat(hs.map(h => [h.kelas, h.id, h.nama, h.obj, h.maksObj, nilaiObj(h), h.benar, h.salah, h.kosong, h.pelanggaran])) }), `Hasil_${id}.xlsx`)]], 'wide');
-    return ov;
   }
 
   /* ---------------- impor Word ---------------- */
@@ -373,15 +471,27 @@
 
   /* ---------------- ubah paket ---------------- */
   function editPaket(p, baru) {
+    p.jenis = p.jenis || 'formatif'; if (p.tampilOrtu == null) p.tampilOrtu = true;
     const loc = v => v ? new Date(new Date(v).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+    let elemen = [];
+    const me = prof(), batasi = me && !pemutus();
+    const mapelBoleh = () => batasi ? D.mapel.filter(m => me.ajar.some(a => a.mapel === m.id)) : D.mapel;
+    const kelasBoleh = () => { if (!batasi) return D.kelas; const a = me.ajar.filter(x => x.mapel === p.mapel); if (AKHIR.includes(p.jenis)) { const t = new Set(a.flatMap(x => x.kelas.map(k => k[0]))); return D.kelas.filter(k => t.has(k[0])); } return D.kelas.filter(k => a.some(x => x.kelas.includes(k))); };
+    const muatElemen = async () => { const cp = await App.loadCP(); const m = D.mapel.find(x => x.id === p.mapel); elemen = [...new Set(cp.filter(c => c.m === (m && m.cp || p.mapel) && c.fase === 'D').map(c => c.elemen))]; const sel = $('#pel', ov); if (sel) sel.innerHTML = `<option value="">— pilih elemen —</option>` + elemen.map(e => `<option ${e === p.elemen ? 'selected' : ''}>${esc(e)}</option>`).join(''); };
+    if (batasi && !mapelBoleh().some(m => m.id === p.mapel) && mapelBoleh()[0]) p.mapel = mapelBoleh()[0].id;
     const draw = () => `<div class="row" style="align-items:flex-end">
-      <div class="fld" style="flex:2;min-width:220px"><label>Judul</label><input id="pj" value="${esc(p.judul)}" placeholder="mis. Sumatif Bab 2 Matematika IX"></div>
-      <div class="fld"><label>Mapel</label><select id="pm">${D.mapel.map(m => `<option value="${m.id}" ${m.id === p.mapel ? 'selected' : ''}>${esc(m.nama)}</option>`).join('')}</select></div>
+      <div class="fld" style="flex:2;min-width:220px"><label>Judul</label><input id="pj" value="${esc(p.judul)}" placeholder="mis. Formatif TP 2.1 Getaran & Gelombang"></div>
+      <div class="fld"><label>Jenis ujian</label><select id="pjn">${Object.entries(JU).map(([k, l]) => `<option value="${k}" ${p.jenis === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      ${AKHIR.includes(p.jenis) ? `<p class="note" style="margin-top:6px">Sumatif akhir disusun tim guru mapel di tingkat ini, lalu ${pemutus() ? 'Anda (wakakur/admin) menerbitkannya.' : '<b>diajukan ke wakakur</b> yang memeriksa dan menerbitkannya.'}</p>` : ''}
+      <div class="row" style="align-items:flex-end;margin-top:10px">
+      <div class="fld"><label>Mapel</label><select id="pm">${mapelBoleh().map(m => `<option value="${m.id}" ${m.id === p.mapel ? 'selected' : ''}>${esc(m.nama)}</option>`).join('')}</select></div>
+      <div class="fld" style="flex:1;min-width:200px"><label>Elemen CP (fase D)</label><select id="pel"><option value="">${p.elemen ? esc(p.elemen) : 'memuat…'}</option></select></div>
       <div class="fld"><label>Durasi (menit)</label><input id="pdu" type="number" min="5" value="${p.durasi}" style="width:100px"></div></div>
-      <div class="fld" style="margin-top:10px"><label>Kelas peserta</label><div class="kpills">${D.kelas.map(k => `<label><input type="checkbox" data-kl="${k}" ${p.kelas.includes(k) ? 'checked' : ''}>${k}</label>`).join('')}</div></div>
+      <div class="fld" style="margin-top:10px"><label>Tujuan pembelajaran (TP) yang diukur</label><input id="ptp" value="${esc(p.tp || '')}" placeholder="mis. 2.1 Peserta didik dapat menjelaskan ciri-ciri getaran"></div>
+      <div class="fld" style="margin-top:10px"><label>Kelas peserta${batasi ? ' <span class="note">(hanya kelas yang Anda ampu untuk mapel ini)</span>' : ''}</label><div class="kpills">${kelasBoleh().map(k => `<label><input type="checkbox" data-kl="${k}" ${p.kelas.includes(k) ? 'checked' : ''}>${k}</label>`).join('') || '<span class="note">Anda tidak mengampu mapel ini.</span>'}</div></div>
       <div class="row" style="margin-top:10px;align-items:flex-end"><div class="fld"><label>Dibuka</label><input id="pdb" type="datetime-local" value="${loc(p.dibuka)}"></div><div class="fld"><label>Ditutup</label><input id="pdt" type="datetime-local" value="${loc(p.ditutup)}"></div>
       <div class="fld"><label>Batas pelanggaran</label><input id="pmx" type="number" min="0" value="${p.maksPelanggaran}" style="width:90px"></div></div>
-      <div class="row" style="margin-top:10px"><label><input type="checkbox" id="pas" ${p.acakSoal ? 'checked' : ''}> Acak urutan soal</label><label><input type="checkbox" id="pao" ${p.acakOpsi ? 'checked' : ''}> Acak urutan pilihan</label><label><input type="checkbox" id="ptn" ${p.tampilkanNilai ? 'checked' : ''}> Tampilkan nilai ke murid setelah selesai</label></div>
+      <div class="row" style="margin-top:10px"><label><input type="checkbox" id="pas" ${p.acakSoal ? 'checked' : ''}> Acak urutan soal</label><label><input type="checkbox" id="pao" ${p.acakOpsi ? 'checked' : ''}> Acak urutan pilihan</label><label><input type="checkbox" id="ptn" ${p.tampilkanNilai ? 'checked' : ''}> Tampilkan nilai ke murid setelah selesai</label><label><input type="checkbox" id="pto" ${p.tampilOrtu !== false ? 'checked' : ''}> Tampilkan hasil di portal orang tua</label></div>
       <p class="note">Batas pelanggaran 0 = tidak pernah dikumpulkan paksa (tetap terkunci tiap pelanggaran). Kosongkan jadwal untuk membuka sejak diterbitkan selama 7 hari.</p>
       <div class="ch" style="margin-top:14px"><h3 style="margin:0">Soal (${p.soal.length}) · skor maks ${p.soal.reduce((s, q) => s + (+q.skor || 1), 0)}</h3><button class="btn sm2" id="padd">+ Tambah dari bank</button></div>
       ${p.soal.map((q, i) => `<div class="qc"><div class="hd"><b>${i + 1}.</b><span class="chip">${JN[q.jenis]}</span><span class="chip">skor ${q.skor}</span><span style="flex:1"></span><button class="btn sm2" data-up="${i}" ${i ? '' : 'disabled'}>↑</button><button class="btn sm2" data-dn="${i}" ${i < p.soal.length - 1 ? '' : 'disabled'}>↓</button><button class="btn sm2 danger" data-rm="${i}">Keluarkan</button></div>${rq(q)}</div>`).join('') || '<p class="note">Belum ada soal.</p>'}`;
@@ -392,12 +502,14 @@
     }]], 'wide');
     const w = $('#pw', ov);
     const ambil = () => {
-      p.judul = $('#pj', w).value.trim(); p.mapel = $('#pm', w).value; p.durasi = +$('#pdu', w).value || 60;
+      p.judul = $('#pj', w).value.trim(); p.mapel = $('#pm', w).value; p.durasi = +$('#pdu', w).value || 60; p.jenis = $('#pjn', w).value; p.tp = $('#ptp', w).value.trim(); p.elemen = $('#pel', w).value || p.elemen || ''; p.tampilOrtu = $('#pto', w).checked;
       p.kelas = [...w.querySelectorAll('[data-kl]:checked')].map(c => c.dataset.kl);
       p.dibuka = $('#pdb', w).value ? new Date($('#pdb', w).value).toISOString() : ''; p.ditutup = $('#pdt', w).value ? new Date($('#pdt', w).value).toISOString() : '';
       p.maksPelanggaran = +$('#pmx', w).value || 0; p.acakSoal = $('#pas', w).checked; p.acakOpsi = $('#pao', w).checked; p.tampilkanNilai = $('#ptn', w).checked;
     };
     const rebind = () => {
+      $('#pjn', w).onchange = () => { ambil(); w.innerHTML = draw(); rebind(); muatElemen(); };
+      $('#pm', w).onchange = () => { ambil(); p.elemen = ''; const kb = kelasBoleh(); p.kelas = p.kelas.filter(k => kb.includes(k)); w.innerHTML = draw(); rebind(); muatElemen(); };
       w.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { ambil(); const i = +b.dataset.up; [p.soal[i - 1], p.soal[i]] = [p.soal[i], p.soal[i - 1]]; w.innerHTML = draw(); rebind(); });
       w.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { ambil(); const i = +b.dataset.dn; [p.soal[i + 1], p.soal[i]] = [p.soal[i], p.soal[i + 1]]; w.innerHTML = draw(); rebind(); });
       w.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ambil(); p.soal.splice(+b.dataset.rm, 1); w.innerHTML = draw(); rebind(); });
@@ -409,7 +521,7 @@
         o2.querySelectorAll('[data-c]').forEach(c => c.onchange = () => c.checked ? sel.add(c.dataset.c) : sel.delete(c.dataset.c));
       };
     };
-    rebind();
+    rebind(); muatElemen();
   }
 
   document.addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (b) { copy(b.dataset.cp); } });

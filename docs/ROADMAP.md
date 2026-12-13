@@ -2,8 +2,8 @@
 
 1. [Peran pengguna](#peran-pengguna)
 2. [Bank soal & ujian CBT (web)](#bank-soal--ujian-cbt-web) — ✅ v0.4.0
-3. [Aplikasi Android CBT](#aplikasi-android-cbt) — berikutnya
-4. [Kanal Sekolah](#kanal-sekolah)
+3. [Aplikasi Android CBT](#aplikasi-android-cbt)
+4. [Kanal Sekolah](#kanal-sekolah) — berikutnya (akun & peran sudah ada)
 5. [Guru Wali](#guru-wali)
 6. [Urutan pengerjaan](#urutan-pengerjaan-keseluruhan)
 
@@ -24,8 +24,8 @@ Satu orang bisa memegang lebih dari satu peran (misalnya guru mapel sekaligus gu
 | **Orang tua / wali murid** | orang tua | kanal kelas anaknya, pesan ke guru wali / guru mapel anaknya, pengumuman sekolah, (opsional) nilai anaknya sendiri | melihat data murid lain atau daftar orang tua lain |
 | **Murid** | murid | mengerjakan ujian dengan nomor peserta + token | — |
 
-**Tahap saat ini (CBT v0.4.0)**: peran memakai kunci sederhana: *kunci admin* (guru/operator di Studio), *kunci pengawas*, dan *nomor peserta + token* untuk murid.
-**Tahap Kanal Sekolah**: semua peran di atas memakai akun sungguhan (Supabase Auth), dan hak akses ditulis sebagai aturan di database (Row Level Security), seperti PILAR Pulse.
+**✅ Diterapkan di v0.5.0** (database induk Google Spreadsheet): akun guru/staf (nama pengguna + sandi), orang tua (NISN + PIN), murid (nomor peserta/NISN + token), peran admin/kepsek/wakakur/guru/bk dari sheet GURU, wali kelas & guru wali dari KELAS/SISWA. Rincian hak: [apps-script/README.md](../apps-script/README.md#peran--hak-akses).
+**Berikutnya**: Kanal Sekolah memakai akun & peran yang sama.
 
 ## Bank soal & ujian CBT (web)
 
@@ -136,6 +136,7 @@ Setiap tabel memakai RLS: anggota hanya membaca kanal yang ia ikuti; orang tua t
 3. ✅ Server Spreadsheet + Apps Script (paket, soal, token, jawaban, log).
 4. ✅ Halaman ujian web (offline-first, deteksi pindah tab, kunci + kode buka) dan halaman pengawas.
 5. ✅ Koreksi & analisis butir.
-6. Kanal Sekolah (Supabase): akun & peran → Ruang Guru → Kanal Kelas → DM orang tua.
-7. Aplikasi Android CBT (Capacitor, screen pinning, `FLAG_SECURE`, laporan pelanggaran).
-8. Guru Wali tahap 1 (offline), lalu tahap 2 (terhubung ke Kanal Sekolah dan hasil CBT).
+6. ✅ Database induk, akun & peran, portal orang tua (v0.5.0).
+7. Kanal Sekolah: Ruang Guru → Kanal Kelas → pesan guru ↔ orang tua (memakai akun yang sama).
+8. Aplikasi Android CBT (Capacitor, screen pinning, `FLAG_SECURE`, laporan pelanggaran).
+9. Guru Wali tahap 1 (offline), lalu tahap 2 (terhubung ke Kanal Sekolah dan hasil CBT).
