@@ -27,6 +27,7 @@
   }
   const css = `<style>
   .cbt .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.cbt .tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}.cbt .tabs button.on{background:var(--pri);color:var(--on-pri,#fff);border-color:var(--pri)}
+  .cbt .hint{margin:-4px 0 14px;padding:10px 14px;border-radius:12px;background:var(--soft);font-size:14px;line-height:1.5}
   .cbt .tool{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.cbt .tool select,.cbt .tool input[type=search]{min-height:40px}
   .qc{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);margin-bottom:10px}.qc.sel{outline:2px solid var(--pri);outline-offset:1px}
   .qc .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:13px}.qc .hd b{font-size:14px}
@@ -34,6 +35,9 @@
   .qo{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none}.qo li{display:flex;gap:8px;align-items:flex-start;padding:4px 8px;border-radius:8px}.qo li.k{background:var(--ok2);color:var(--ok);font-weight:700}.qo li span:first-child{font-weight:800;min-width:18px}
   .qw{color:var(--bad);font-size:13px;margin-top:6px}.qk{font-size:13px;margin-top:6px;color:var(--mute)}
   .ed{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px;background:var(--input,var(--card))}.ed:focus{outline:2px solid var(--pri)}
+  .etb{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:12px;position:sticky;top:-18px;z-index:2;background:var(--card);padding:6px 0}.etb button{min-width:36px;height:34px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-size:14px;padding:0 8px}.etb .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .ed img{cursor:pointer}.ed img.pilih{outline:3px solid var(--pri);outline-offset:2px}
+  .imgbar{position:absolute;z-index:30;display:flex;gap:4px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgb(0 0 0/.18)}.imgbar button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 8px;cursor:pointer;font-size:13px;font-weight:600}
   .pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
   .lnk{display:flex;gap:6px;align-items:center}.lnk input{flex:1;min-height:40px;font-size:13px}
   .tbl{width:100%;border-collapse:collapse;font-size:13.5px}.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
@@ -42,9 +46,11 @@
   /* ---------------- render ---------------- */
   function vCBT() {
     if (!CB) { if (!loading) muat(); return `<div class="page"><p>Memuat bank soal…</p></div>`; }
-    const tabs = [['bank', `Bank soal (${CB.bank.length})`], ['paket', `Paket ujian (${CB.paket.length})`], ['server', 'Server & tautan'], ['panduan', 'Panduan format']];
-    return `${css}<div class="page cbt"><div class="ph"><div><h1>Bank Soal & CBT</h1><p class="lede">Impor soal dari Word (teks, gambar, persamaan), susun paket, lalu terbitkan ke server ujian sekolah (Google Spreadsheet + Apps Script). Murid mengerjakan di halaman ujian dengan token dan deteksi pindah aplikasi.</p></div></div>
+    const tabs = [['bank', `① Bank soal (${CB.bank.length})`], ['paket', `② Paket ujian (${CB.paket.length})`], ['server', '③ Server & tautan'], ['panduan', 'Panduan']];
+    const hint = { bank: '<b>Bank soal</b> = gudang semua soal Anda, tersimpan di perangkat ini. Soal masuk ke sini lewat <b>Impor dari Word</b> atau <b>+ Soal baru</b>. Centang soal yang mau diujikan, lalu tekan <b>Buat paket</b>.', paket: '<b>Paket ujian</b> = satu ujian (mis. PSAJ IPA IX) berisi soal pilihan dari bank, kelas peserta, durasi, dan jadwal. Tekan <b>Terbitkan</b> agar murid bisa mengerjakan.', server: 'Hubungkan Studio dengan <b>server ujian</b> (Google Spreadsheet sekolah), lalu bagikan tautan ujian ke murid dan tautan pengawas ke guru pengawas.', panduan: 'Cara menulis soal di Word dan cara memasang server ujian.' }[tab];
+    return `${css}<div class="page cbt"><div class="ph"><div><h1>Bank Soal & CBT</h1><p class="lede">Ujian berbasis komputer dalam tiga langkah: <b>① kumpulkan soal</b> → <b>② susun paket ujian</b> → <b>③ terbitkan ke server</b> dan bagikan tautannya.</p></div></div>
       <div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="hint">${hint}</p>
       <div id="cbtb">${({ bank: vBank, paket: vPaket, server: vServer, panduan: vPanduan })[tab]()}</div></div>`;
   }
   function rq(q, opt = {}) {
@@ -55,6 +61,12 @@
       ${q.jenis === 'uraian' ? `<div class="qk">Uraian · dinilai guru</div>` : ''}
       ${opt.bahas && q.pembahasan ? `<details class="qk"><summary>Pembahasan</summary><div class="qb">${q.pembahasan}</div></details>` : ''}
       ${(q.peringatan || []).length ? `<div class="qw">⚠ ${q.peringatan.map(esc).join(' · ')}</div>` : ''}`;
+  }
+  const sidik = q => (q.teks + '|' + (q.opsi || []).map(o => o.html).join('|')).replace(/data:[^"]{40}[^"]*/g, m => m.slice(0, 60) + m.length).replace(/\s+/g, ' ').trim();
+  function kembar() {
+    const best = {}, has = q => Array.isArray(q.kunci) ? q.kunci.length > 0 : !!q.kunci;
+    CB.bank.forEach(q => { const k = q.mapel + '#' + sidik(q); if (!best[k] || (!has(best[k]) && has(q))) best[k] = q; });
+    const keep = new Set(Object.values(best).map(q => q.id)); return CB.bank.filter(q => !keep.has(q.id)).map(q => q.id);
   }
   function filtered() {
     return CB.bank.filter(q => (!F.m || q.mapel === F.m) && (!F.t || q.tingkat === F.t) && (!F.q || (q.bab + ' ' + q.teks).toLowerCase().includes(F.q.toLowerCase())));
@@ -67,7 +79,9 @@
       <select id="ft"><option value="">Semua kelas</option>${['7', '8', '9'].map(t => `<option ${F.t === t ? 'selected' : ''} value="${t}">Kelas ${App.ROMAWI ? App.ROMAWI[t] || t : t}</option>`).join('')}</select>
       <input type="search" id="fq" placeholder="Cari soal/bab" value="${esc(F.q)}">
       <span style="flex:1"></span>
-      ${pilih.size ? `<button class="btn pri sm2" id="mkp">Buat paket dari ${pilih.size} soal</button><button class="btn sm2" id="unp">Batal pilih</button>` : `<button class="btn sm2" id="all">Pilih semua (${list.length})</button>`}
+      ${pilih.size ? `<button class="btn pri sm2" id="mkp">Buat paket dari ${pilih.size} soal</button><button class="btn sm2 danger" id="delp">Hapus ${pilih.size} terpilih</button><button class="btn sm2" id="unp">Batal pilih</button>` : `<button class="btn sm2" id="all">Pilih semua (${list.length})</button>`}
+      ${kembar().length ? `<button class="btn sm2 danger" id="dup">Hapus ${kembar().length} soal kembar</button>` : ''}
+      ${list.some(q => q.jenis !== 'uraian' && (Array.isArray(q.kunci) ? !q.kunci.length : !q.kunci)) ? `<button class="btn sm2" id="km" style="border-color:var(--yel)">Isi kunci massal</button>` : ''}
       <button class="btn sm2" id="bx">Ekspor bank</button><label class="btn sm2" for="bi">Impor bank</label><input type="file" id="bi" accept=".json" hidden></div>
       ${list.length ? list.map((q, i) => `<div class="qc ${pilih.has(q.id) ? 'sel' : ''}"><div class="hd"><input type="checkbox" data-pick="${q.id}" ${pilih.has(q.id) ? 'checked' : ''} aria-label="Pilih soal"><b>#${i + 1}</b><span class="chip">${JN[q.jenis]}</span><span class="chip">${esc(MN(q.mapel))} · ${esc(q.tingkat)}</span>${q.bab ? `<span class="chip">${esc(q.bab)}</span>` : ''}<span class="chip">skor ${q.skor}</span><span style="flex:1"></span><button class="btn sm2" data-ed="${q.id}">Ubah</button><button class="btn sm2 danger" data-del="${q.id}">Hapus</button></div>${rq(q, { bahas: true })}</div>`).join('')
         : `<div class="card"><p>Belum ada soal${F.m || F.t || F.q ? ' yang cocok dengan saringan' : ''}. Mulai dengan <b>Impor dari Word</b> — lihat tab <b>Panduan format</b> dan unduh contoh dokumennya.</p></div>`}`;
@@ -132,6 +146,16 @@
     m.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { c.checked ? pilih.add(c.dataset.pick) : pilih.delete(c.dataset.pick); route(); });
     m.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editSoal(JSON.parse(JSON.stringify(CB.bank.find(q => q.id === b.dataset.ed)))));
     m.querySelectorAll('[data-del]').forEach(b => b.onclick = () => App.dialog('Hapus soal?', '<p>Soal dihapus dari bank di perangkat ini. Paket yang sudah memakai soal ini tetap menyimpan salinannya.</p>', [['Hapus', ov => { CB.bank = CB.bank.filter(q => q.id !== b.dataset.del); pilih.delete(b.dataset.del); simpan(); ov.remove(); route(); }]]));
+    const km = $('#km'); if (km) km.onclick = () => {
+      const list = filtered();
+      const ov = App.dialog('Isi kunci massal', `<p class="sm">Berlaku untuk <b>${list.length} soal yang sedang tampil</b> (saringan ${esc(MN(F.m) || 'semua mapel')}${F.t ? ', kelas ' + esc(F.t) : ''}${F.q ? ', cari “' + esc(F.q) + '”' : ''}). Nomor 1 = soal berpilihan pertama dalam daftar ini.</p>
+        <div class="fld"><label for="kmi">Kunci</label><textarea id="kmi" rows="4" placeholder="1A 2C 3B 4D …  atau  ACBDA…  (PG kompleks: 5 A,C)"></textarea></div>`, [['Terapkan', ov => {
+        const n = DocxSoal.terapkanKunci(list, $('#kmi', ov).value); simpan(); ov.remove(); route(); App.toast(n ? `${n} kunci diisi` : 'Tidak ada kunci yang cocok');
+      }]]);
+      setTimeout(() => $('#kmi', ov).focus(), 50);
+    };
+    const dp = $('#delp'); if (dp) dp.onclick = () => App.dialog(`Hapus ${pilih.size} soal?`, '<p>Soal terpilih dihapus dari bank di perangkat ini.</p>', [['Hapus', ov => { CB.bank = CB.bank.filter(q => !pilih.has(q.id)); pilih.clear(); simpan(); ov.remove(); route(); }]]);
+    const du = $('#dup'); if (du) du.onclick = () => { const d = new Set(kembar()); CB.bank = CB.bank.filter(q => !d.has(q.id)); d.forEach(id => pilih.delete(id)); simpan(); route(); App.toast(`${d.size} soal kembar dihapus`); };
     const all = $('#all'); if (all) all.onclick = () => { filtered().forEach(q => pilih.add(q.id)); route(); };
     const unp = $('#unp'); if (unp) unp.onclick = () => { pilih.clear(); route(); };
     const mkp = $('#mkp'); if (mkp) mkp.onclick = () => { const qs = CB.bank.filter(q => pilih.has(q.id)); editPaket(paketBaru(qs), true); };
@@ -213,9 +237,9 @@
         <label class="sm">Skor <input data-s="${i}" type="number" min="0" step="0.5" value="${q.skor}" style="width:70px;min-height:32px"></label>
         <span style="flex:1"></span><label class="sm"><input type="checkbox" data-x="${i}" ${q._skip ? '' : 'checked'}> simpan</label></div>${rq(q, { bahas: true })}</div>`).join('')}`;
     const ov = App.dialog(`Impor: ${f.name}`, `<div id="iw">${draw()}</div>`, [[`Simpan ke bank`, ov => {
-      const now = new Date().toISOString(); let n = 0;
-      qs.forEach(q => { if (q._skip) return; n++; CB.bank.push({ id: uid(), jenis: q.jenis, teks: q.teks, opsi: q.opsi, kunci: q.kunci, skor: q.skor, pembahasan: q.pembahasan, peringatan: q.peringatan, mapel: meta.mapel, tingkat: meta.tingkat, bab: meta.bab, sumber: f.name, dibuat: now }); });
-      simpan(); ov.remove(); tab = 'bank'; F.m = meta.mapel; F.t = meta.tingkat; route(); App.toast(`${n} soal masuk bank`);
+      const now = new Date().toISOString(); let n = 0, lewat = 0; const ada = new Set(CB.bank.map(q => q.mapel + '#' + sidik(q)));
+      qs.forEach(q => { if (q._skip) return; if (ada.has(meta.mapel + '#' + sidik(q))) { lewat++; return; } n++; CB.bank.push({ id: uid(), jenis: q.jenis, teks: q.teks, opsi: q.opsi, kunci: q.kunci, skor: q.skor, pembahasan: q.pembahasan, peringatan: q.peringatan, mapel: meta.mapel, tingkat: meta.tingkat, bab: meta.bab, sumber: f.name, dibuat: now }); });
+      simpan(); ov.remove(); tab = 'bank'; F.m = meta.mapel; F.t = meta.tingkat; route(); App.toast(`${n} soal masuk bank` + (lewat ? ` · ${lewat} sudah ada, dilewati` : ''));
     }]], 'wide');
     const w = $('#iw', ov);
     const rebind = () => {
@@ -251,7 +275,8 @@
       <div class="fld"><label>Kelas</label><select id="et">${['7', '8', '9'].map(t => `<option ${t === q.tingkat ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="fld"><label>Skor</label><input id="es" type="number" min="0" step="0.5" value="${q.skor}" style="width:80px"></div>
       <div class="fld" style="flex:1;min-width:160px"><label>Bab / topik</label><input id="eb" value="${esc(q.bab || '')}"></div></div>
-      <div class="fld" style="margin-top:12px"><label>Teks soal <span class="note">(tempel teks/gambar langsung; rumus sebaiknya lewat impor Word)</span></label><div class="ed qb" id="etx" contenteditable="true">${q.teks}</div></div>
+      <div class="etb" role="toolbar" aria-label="Format teks"><button type="button" data-cmd="bold" title="Tebal"><b>B</b></button><button type="button" data-cmd="italic" title="Miring"><i>I</i></button><button type="button" data-cmd="underline" title="Garis bawah"><u>U</u></button><button type="button" data-cmd="superscript" title="Pangkat">x²</button><button type="button" data-cmd="subscript" title="Indeks">x₂</button><span class="sep"></span><button type="button" data-img title="Sisipkan gambar di posisi kursor">🖼 Sisipkan gambar</button><span class="note" style="margin:0">Klik gambar untuk mengganti, mengubah ukuran, atau menghapus. Gambar juga bisa ditempel (Ctrl+V) atau diseret ke kotak.</span></div>
+      <div class="fld" style="margin-top:6px"><label>Teks soal</label><div class="ed qb" id="etx" contenteditable="true">${q.teks}</div></div>
       ${q.jenis === 'pg' || q.jenis === 'pgk' ? `<div class="fld" style="margin-top:12px"><label>Pilihan & kunci (${q.jenis === 'pgk' ? 'centang semua yang benar' : 'pilih satu yang benar'})</label>
         ${q.opsi.map((o, i) => `<div class="row" style="align-items:flex-start;margin-top:6px"><input type="${q.jenis === 'pgk' ? 'checkbox' : 'radio'}" name="ek" data-ok="${o.id}" ${(Array.isArray(q.kunci) ? q.kunci.includes(o.id) : q.kunci === o.id) ? 'checked' : ''} style="margin-top:12px" aria-label="Kunci ${o.id}"><b style="margin-top:10px">${o.id}.</b><div class="ed qb" data-oh="${i}" contenteditable="true" style="flex:1">${o.html}</div><button class="btn sm2" data-or="${i}" aria-label="Hapus pilihan">✕</button></div>`).join('')}
         <button class="btn sm2" id="eao" style="margin-top:8px;align-self:flex-start">+ Pilihan</button></div>` : ''}
@@ -266,7 +291,9 @@
       simpan(); ov.remove(); route(); App.toast('Soal disimpan');
     }]], 'wide');
     const w = $('#ew', ov);
+    pasangEditor(w, ov);
     const ambil = () => {
+      w.querySelectorAll('img.pilih').forEach(i => i.classList.remove('pilih'));
       q.teks = $('#etx', w).innerHTML.trim(); q.pembahasan = $('#ebh', w).innerHTML.trim(); q.skor = +$('#es', w).value || 1; q.bab = $('#eb', w).value; q.mapel = $('#em', w).value; q.tingkat = $('#et', w).value;
       w.querySelectorAll('[data-oh]').forEach(d => q.opsi[+d.dataset.oh].html = d.innerHTML.trim());
       const ks = [...w.querySelectorAll('[data-ok]:checked')].map(c => c.dataset.ok);
@@ -279,6 +306,69 @@
       w.querySelectorAll('[data-or]').forEach(b => b.onclick = () => { ambil(); q.opsi.splice(+b.dataset.or, 1); q.opsi.forEach((o, i) => o.id = 'ABCDEFGH'[i]); q.kunci = q.jenis === 'pgk' ? [] : ''; w.innerHTML = draw(); rebind(); });
     };
     rebind();
+  }
+
+  /* ---------------- editor: format & gambar ---------------- */
+  async function bacaGambar(file) {
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    if (/svg|gif/.test(file.type)) return url;
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      const w = Math.min(img.naturalWidth, 1000), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+      if (img.naturalWidth <= 1000 && file.size < 250000) return url;
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const out = c.toDataURL('image/webp', 0.85); return out.length < url.length ? out : url;
+    } catch (e) { return url; }
+  }
+  function pilihFile(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
+  function pasangEditor(w, ov) {
+    let lastEd = null, range = null, bar = null, sel = null;
+    const simpanPosisi = () => { const s = getSelection(); if (s.rangeCount && w.contains(s.anchorNode)) { range = s.getRangeAt(0).cloneRange(); lastEd = s.anchorNode.nodeType === 1 ? s.anchorNode.closest('.ed') : s.anchorNode.parentElement.closest('.ed'); } };
+    const sisip = async (file, ed) => {
+      const src = await bacaGambar(file); const html = `<img src="${src}" alt="" style="max-width:100%">`;
+      ed = ed || lastEd || $('#etx', w); ed.focus();
+      if (range && ed.contains(range.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); document.execCommand('insertHTML', false, html); }
+      else ed.insertAdjacentHTML('beforeend', `<p style="text-align:center">${html}</p>`);
+      simpanPosisi();
+    };
+    const tutupBar = () => { if (bar) bar.remove(); bar = null; if (sel) sel.classList.remove('pilih'); sel = null; };
+    const bukaBar = img => {
+      tutupBar(); sel = img; img.classList.add('pilih');
+      bar = document.createElement('div'); bar.className = 'imgbar';
+      bar.innerHTML = '<button data-ia="ganti">Ganti gambar</button><button data-ia="kecil">− Perkecil</button><button data-ia="besar">+ Perbesar</button><button data-ia="tengah">Rata tengah</button><button data-ia="kiri">Rata kiri</button><button data-ia="hapus" style="color:var(--bad)">Hapus</button>';
+      const body = ov.querySelector('.body'); body.style.position = 'relative'; body.appendChild(bar);
+      const r = img.getBoundingClientRect(), b = body.getBoundingClientRect();
+      bar.style.top = (r.top - b.top + body.scrollTop - bar.offsetHeight - 6 < 0 ? r.bottom - b.top + body.scrollTop + 6 : r.top - b.top + body.scrollTop - bar.offsetHeight - 6) + 'px';
+      bar.style.left = Math.max(8, r.left - b.left) + 'px';
+      bar.onclick = e => {
+        const a = e.target.dataset.ia; if (!a) return; e.preventDefault(); e.stopPropagation();
+        const wNow = img.getBoundingClientRect().width;
+        if (a === 'ganti') pilihFile(async f => { img.src = await bacaGambar(f); img.removeAttribute('width'); tutupBar(); });
+        if (a === 'kecil' || a === 'besar') { img.setAttribute('width', Math.max(40, Math.round(wNow * (a === 'kecil' ? 0.8 : 1.25)))); img.style.maxWidth = '100%'; bukaBar(img); }
+        if (a === 'tengah' || a === 'kiri') { const p = img.closest('p,div.ed > *') || img.parentElement; if (p && !p.classList.contains('ed')) p.style.textAlign = a === 'tengah' ? 'center' : 'left'; else img.outerHTML = `<p style="text-align:${a === 'tengah' ? 'center' : 'left'}">${img.outerHTML}</p>`; tutupBar(); }
+        if (a === 'hapus') { img.remove(); tutupBar(); }
+      };
+    };
+    w.addEventListener('keyup', simpanPosisi); w.addEventListener('mouseup', simpanPosisi);
+    w.addEventListener('click', e => {
+      const img = e.target.closest('.ed img'); if (img) { e.preventDefault(); bukaBar(img); return; }
+      if (!e.target.closest('.imgbar')) tutupBar();
+      const c = e.target.closest('[data-cmd]'); if (c) { if (range) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); } document.execCommand(c.dataset.cmd); simpanPosisi(); }
+      if (e.target.closest('[data-img]')) pilihFile(f => sisip(f));
+    });
+    w.addEventListener('mousedown', e => { if (e.target.closest('.etb button')) e.preventDefault(); });
+    w.addEventListener('paste', e => {
+      const ed = e.target.closest('.ed'); if (!ed) return;
+      const f = [...(e.clipboardData.files || [])].find(x => /^image\//.test(x.type));
+      e.preventDefault();
+      if (f) { simpanPosisi(); sisip(f, ed); return; }
+      const t = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, t);
+    });
+    w.addEventListener('dragover', e => { if (e.target.closest('.ed')) e.preventDefault(); });
+    w.addEventListener('drop', e => {
+      const ed = e.target.closest('.ed'); const f = [...(e.dataTransfer.files || [])].find(x => /^image\//.test(x.type)); if (!ed || !f) return;
+      e.preventDefault(); const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null; if (r) { range = r; lastEd = ed; } sisip(f, ed);
+    });
   }
 
   /* ---------------- ubah paket ---------------- */

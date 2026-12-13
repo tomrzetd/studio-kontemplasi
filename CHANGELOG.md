@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 — 13 Desember 2026
+- Menu Bank Soal & CBT: alur 3 langkah (① bank soal → ② paket → ③ server) dengan penjelasan di tiap tab.
+- Ubah soal: toolbar format (tebal, miring, garis bawah, pangkat, indeks) dan **alat gambar**: sisipkan, ganti, perkecil/perbesar, rata tengah/kiri, hapus; gambar bisa ditempel (Ctrl+V) atau diseret.
+- Impor ulang dokumen yang sama tidak lagi menggandakan soal; tombol **Hapus soal kembar**, **Hapus terpilih**, dan **Isi kunci massal** untuk soal yang sudah ada di bank.
+
 ## 0.4.1 — 13 Desember 2026
 - Impor Word lebih tangguh untuk lembar soal sekolah sungguhan (diuji dengan dokumen PSAJ IPA): petunjuk & kop diabaikan, penomoran otomatis bertingkat, judul bagian bernomor ("B. URAIAN"), pilihan dua kolom dalam satu baris ("A. … C. …"), daftar bernomor di dalam soal tetap bernomor, gambar *floating* dipasang ke soal yang menyisakan ruang, simbol Wingdings (→), peringatan untuk gambar dari Shapes/Text Box.
 - **Kunci massal** saat impor ("1A 2C 3B …" atau "ACBD…") dan bagian **KUNCI JAWABAN** di akhir dokumen dibaca otomatis.
