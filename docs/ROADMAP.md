@@ -25,6 +25,7 @@ Satu orang bisa memegang lebih dari satu peran (misalnya guru mapel sekaligus gu
 | **Murid** | murid | mengerjakan ujian dengan nomor peserta + token | — |
 
 **✅ Diterapkan di v0.5.0** (database induk Google Spreadsheet): akun guru/staf (nama pengguna + sandi), orang tua (NISN + PIN), murid (nomor peserta/NISN + token), peran admin/kepsek/wakakur/guru/bk dari sheet GURU, wali kelas & guru wali dari KELAS/SISWA. Rincian hak: [apps-script/README.md](../apps-script/README.md#peran--hak-akses).
+**✅ v0.7.0**: presensi kartu MIFARE dengan peran `kesiswaan` dan `piket` ([PRESENSI-MIFARE.md](PRESENSI-MIFARE.md)).
 **Berikutnya**: Kanal Sekolah memakai akun & peran yang sama.
 
 ## Bank soal & ujian CBT (web)

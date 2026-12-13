@@ -27,6 +27,9 @@
 .days{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.days button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;font-weight:700}.days button.on{background:var(--pri-soft);border-color:var(--pri2);color:var(--pri)}
 .dt{flex:none;width:54px;text-align:center;border-radius:12px;background:var(--pri-soft);color:var(--pri);padding:6px 0;line-height:1.1}.dt b{font-size:1.3rem}.dt span{font-size:.72rem;font-weight:700;text-transform:uppercase}
 .empty{color:var(--mute);font-size:.92rem}
+.big{display:flex;align-items:center;gap:14px}.big .pc{font-size:2.2rem;font-weight:800;color:var(--pri);line-height:1}
+.rk{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-top:12px}.rk div{border:1px solid var(--line);border-radius:12px;padding:8px 10px}.rk b{display:block;font-size:1.25rem}.rk span{font-size:.78rem;color:var(--mute);font-weight:700}
+.chip.info{background:var(--pri-soft);color:var(--pri)}
 </style>
 </head>
 <body>
@@ -72,11 +75,11 @@
   function draw() {
     const a = D.anak, today = HARI[new Date().getDay()];
     if (!hariPilih) hariPilih = D.jadwal[today] ? today : Object.keys(D.jadwal)[0];
-    const tabs = [['beranda', 'Beranda'], ['jadwal', 'Jadwal'], ['agenda', 'Agenda'], ['nilai', `Nilai (${D.nilai.length})`], ['info', `Pengumuman (${D.pengumuman.length})`]];
+    const tabs = [['beranda', 'Beranda'], ...(D.kehadiran ? [['hadir', 'Kehadiran']] : []), ['jadwal', 'Jadwal'], ['agenda', 'Agenda'], ['nilai', `Nilai (${D.nilai.length})`], ['info', `Pengumuman (${D.pengumuman.length})`]];
     app.innerHTML = `<div class="hero"><div class="row1"><div class="av">${esc(a.nama.split(' ').map(w => w[0]).join('').slice(0, 2))}</div><div><h1>${esc(a.nama)}</h1><div class="sub">Kelas ${esc(a.kelas)} · NISN ${esc(a.nisn)}</div></div><button class="ib" id="menu" aria-label="Akun">⋯</button></div>
       <div class="sub" style="margin-top:10px">${esc(D.sekolah)}${D.offline ? ' · <b>offline, data terakhir</b>' : ''}</div></div>
       <div class="navt" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="sec">${({ beranda, jadwal, agenda, nilai, info })[tab]()}</div>`;
+      <div class="sec">${({ beranda, hadir, jadwal, agenda, nilai, info })[tab === 'hadir' && !D.kehadiran ? (tab = 'beranda') : tab]()}</div>`;
     app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { hariPilih = b.dataset.h; draw(); });
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; draw(); window.scrollTo(0, 0); });
@@ -85,10 +88,26 @@
   const jadwalHari = h => (D.jadwal[h] || []).map(j => `<div class="it ${j.label ? 'br' : ''}"><span class="tm">${esc(j.mulai)}–${esc(j.selesai)}</span><div>${j.label ? `<b>${esc(j.label)}</b>` : `<b>${esc(j.mapel)}</b><span class="s">${esc(j.guru)}</span>`}</div></div>`).join('') || '<p class="empty">Tidak ada jadwal.</p>';
   const agendaIt = e => { const d = new Date(e.mulai + 'T00:00:00'); return `<div class="it"><div class="dt"><b>${d.getDate()}</b><br><span>${BLN[d.getMonth()]}</span></div><div><b>${esc(e.ket)}</b><span class="s">${e.selesai !== e.mulai ? 's.d. ' + tgl(e.selesai) + ' · ' : ''}<span class="chip ${e.jenis === 'libur' ? 'bad' : e.jenis === 'asesmen' ? '' : 'warn'}">${esc(e.jenis)}</span></span></div></div>`; };
   const nilaiIt = n => `<div class="it"><div style="flex:1"><b>${esc(n.judul)}</b><span class="s">${esc(n.mapel)} · ${esc(n.jenis)} · ${tgl(n.tanggal)}</span>${n.tp ? `<div class="s">TP: ${esc(n.tp)}</div>` : ''}</div><div class="nil">${n.nilai != null ? esc(n.nilai) : `<span class="chip warn" style="font-size:.75rem">menunggu<br>nilai uraian</span>`}</div></div>`;
+  const SH = { H: ['Hadir', 'ok'], T: ['Terlambat', 'warn'], S: ['Sakit', 'info'], I: ['Izin', 'info'], A: ['Alpa', 'bad'], D: ['Dispensasi', 'info'], '-': ['Belum tercatat', 'mute'] };
+  const stChip = s => `<span class="chip ${SH[s] ? SH[s][1] : 'mute'}">${SH[s] ? SH[s][0] : esc(s)}</span>`;
+  const hadirIt = h => `<div class="it"><div class="dt"><b>${+h.tanggal.slice(8)}</b><br><span>${BLN[+h.tanggal.slice(5, 7) - 1]}</span></div><div style="flex:1"><b>${esc(h.hari)}${h.hariIni ? ' · hari ini' : ''}</b><span class="s">${h.masuk ? 'masuk ' + esc(h.masuk) + (h.terlambat ? ` (terlambat ${h.terlambat} menit)` : '') : ''}${h.pulang ? ' · pulang ' + esc(h.pulang) : ''}${h.alasan ? (h.masuk ? ' · ' : '') + esc(h.alasan) : ''}${h.hariIni && h.status === '-' ? 'belum tap kartu' : ''}</span></div>${stChip(h.status)}</div>`;
+  function kartuHariIni() {
+    const K = D.kehadiran; if (!K) return '';
+    const h = K.harian[0], now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    const isi = h && h.tanggal === now ? hadirIt(h) : '<p class="empty">Hari ini bukan hari sekolah.</p>';
+    return `<div class="card"><h2>Kehadiran hari ini</h2>${isi}<button class="btn ghost full" data-go="hadir">Riwayat kehadiran</button></div>`;
+  }
+  function hadir() {
+    const K = D.kehadiran, n = K.rekap;
+    return `<div class="card"><h2>Kehadiran semester ini</h2><div class="big"><div class="pc">${K.persen == null ? '–' : esc(K.persen) + '%'}</div><div class="s mute sm">${esc(K.efektif)} hari sekolah sejak ${tgl(K.dari)}<br>${K.adaKartu ? 'Kartu presensi aktif' : 'Anak belum punya kartu presensi; kehadiran diisi wali kelas.'}</div></div>
+      <div class="rk">${[['H', 'Hadir'], ['T', 'Terlambat'], ['S', 'Sakit'], ['I', 'Izin'], ['A', 'Alpa'], ['-', 'Belum tercatat']].map(([k, l]) => `<div><b>${n[k] || 0}</b><span>${l}</span></div>`).join('')}</div>
+      <p class="sm mute" style="margin-bottom:0">“Belum tercatat” berarti tidak ada tap kartu dan belum ada keterangan dari wali kelas. Bila anak sakit/izin, kabari wali kelas agar dicatat.</p></div>
+      <div class="card"><h2>Riwayat harian</h2>${K.harian.map(hadirIt).join('') || '<p class="empty">Belum ada data.</p>'}</div>`;
+  }
   function beranda() {
     const today = HARI[new Date().getDay()], now = new Date().toISOString().slice(0, 10);
     const ag = D.agenda.filter(e => e.selesai >= now).slice(0, 3);
-    return `<div class="card"><h2>Pendamping anak</h2><div class="kv"><span class="mute">Wali kelas</span><b>${esc(D.anak.waliKelas || '—')}</b><span class="mute">Guru wali</span><b>${esc(D.anak.guruWali || '—')}</b></div></div>
+    return `${kartuHariIni()}<div class="card"><h2>Pendamping anak</h2><div class="kv"><span class="mute">Wali kelas</span><b>${esc(D.anak.waliKelas || '—')}</b><span class="mute">Guru wali</span><b>${esc(D.anak.guruWali || '—')}</b></div></div>
       <div class="card"><h2>Jadwal hari ini · ${today}</h2>${D.jadwal[today] ? jadwalHari(today) : '<p class="empty">Hari ini tidak ada pelajaran.</p>'}</div>
       <div class="card"><h2>Agenda terdekat</h2>${ag.map(agendaIt).join('') || '<p class="empty">Belum ada agenda.</p>'}${D.agenda.length > 3 ? '<button class="btn ghost full" data-go="agenda">Lihat semua agenda</button>' : ''}</div>
       <div class="card"><h2>Nilai terbaru</h2>${D.nilai.slice(0, 3).map(nilaiIt).join('') || '<p class="empty">Belum ada nilai yang dibagikan.</p>'}${D.nilai.length > 3 ? '<button class="btn ghost full" data-go="nilai">Semua nilai</button>' : ''}</div>

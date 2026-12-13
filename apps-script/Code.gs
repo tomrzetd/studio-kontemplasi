@@ -4,6 +4,7 @@
  * Satu Google Spreadsheet menjadi database induk sekolah:
  *   SEKOLAH · GURU · MAPEL · KELAS · SISWA · MENGAJAR · JADWAL · KALENDER · AKUN · PENGUMUMAN
  *   + ujian CBT: PAKET · SOAL · SESI · JAWABAN · HASIL · LOG
+ *   + presensi kartu MIFARE: ALAT · KARTU · PRESENSI · TAP (alat ESP32 + RC522, lihat docs/PRESENSI-MIFARE.md)
  *
  * Pasang pada SPREADSHEET BARU (Extensions → Apps Script), tempel berkas ini sebagai Code.gs,
  * lalu menu Sekolah → 1. Siapkan / perbarui sistem. Deploy → Web app (Execute as: Me, Who has access: Anyone).
@@ -12,11 +13,12 @@
  * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
  * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.5.0';
+const VERSI = '0.7.0';
 const SH = {
   sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
   jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
-  paket: 'PAKET', soal: 'SOAL', sesi: 'SESI', jawaban: 'JAWABAN', hasil: 'HASIL', log: 'LOG', analisis: 'ANALISIS'
+  paket: 'PAKET', soal: 'SOAL', sesi: 'SESI', jawaban: 'JAWABAN', hasil: 'HASIL', log: 'LOG', analisis: 'ANALISIS',
+  alat: 'ALAT', kartu: 'KARTU', presensi: 'PRESENSI', tap: 'TAP'
 };
 const HEAD = {
   SEKOLAH: ['Kunci', 'Nilai', 'Keterangan'],
@@ -39,13 +41,17 @@ const HEAD = {
   JAWABAN: ['ID sesi', 'ID paket', 'ID peserta', 'Jawaban (JSON)', 'Ragu (JSON)', 'Diperbarui'],
   HASIL: ['Waktu', 'ID paket', 'ID peserta', 'Nama', 'Kelas', 'Skor objektif', 'Maks. objektif',
     'Skor uraian (isi guru)', 'Maks. uraian', 'Nilai', 'Benar', 'Salah', 'Kosong', 'Pelanggaran', 'Rincian (JSON)', 'ID sesi'],
-  LOG: ['Waktu', 'ID sesi', 'ID peserta', 'Kelas', 'ID paket', 'Kejadian', 'Rincian']
+  LOG: ['Waktu', 'ID sesi', 'ID peserta', 'Kelas', 'ID paket', 'Kejadian', 'Rincian'],
+  ALAT: ['ID alat', 'Nama', 'Titik', 'Aktif', 'Versi', 'Antrean', 'Terakhir kontak', 'Dibuat'],
+  KARTU: ['Sidik kartu', 'ID siswa', 'Aktif', 'Didaftarkan', 'Oleh', 'Cara'],
+  PRESENSI: ['Kunci', 'Tanggal', 'ID siswa', 'Kelas', 'Masuk', 'Pulang', 'Terlambat (menit)', 'Status', 'Alasan', 'Diubah oleh', 'Diubah'],
+  TAP: ['Alat:nonce', 'Waktu', 'Diterima', 'Alat', 'Offline', 'ID siswa', 'Hasil', 'Jawaban (JSON)']
 };
 /* Jenis ujian. Sumatif akhir (SAS/SAT/SAJ) disusun tim mapel dan diterbitkan wakakur/admin. */
 const JENIS_UJIAN = { formatif: 'Formatif', slm: 'Sumatif lingkup materi', sas: 'Sumatif akhir semester', sat: 'Sumatif akhir tahun', saj: 'Sumatif akhir jenjang' };
 const SUMATIF_AKHIR = ['sas', 'sat', 'saj'];
 /* Peran staf (kolom GURU.Peran, boleh lebih dari satu, pisahkan koma). Wali kelas & guru wali dibaca dari KELAS dan SISWA. */
-const PERAN = ['admin', 'kepsek', 'wakakur', 'guru', 'bk'];
+const PERAN = ['admin', 'kepsek', 'wakakur', 'kesiswaan', 'piket', 'guru', 'bk'];
 const ROTASI_MENIT_BAWAAN = 15;   // token berganti tiap 15 menit (1, 5, 10, 15, atau 30)
 const MASA_TENGGANG_TOKEN = 5;    // token lama masih diterima 5 menit setelah diganti
 const ABJAD_TOKEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -157,6 +163,8 @@ function onOpen() {
     .addItem('CBT: analisis butir (pilih paket)', 'menuAnalisis')
     .addItem('CBT: selesaikan sesi yang lewat waktu', 'tutupSesiKedaluwarsa')
     .addSeparator()
+    .addItem('Presensi: tandai Alpa (belum tercatat) hari ini', 'tandaiAlpaHariIni')
+    .addSeparator()
     .addItem('Buat kunci admin/pengawas baru', 'buatKunciBaru')
     .addToUi();
 }
@@ -206,6 +214,10 @@ function siapkanSistem() {
     const props = PropertiesService.getScriptProperties();
     if (!props.getProperty('KUNCI_ADMIN')) props.setProperty('KUNCI_ADMIN', acak_(20));
     if (!props.getProperty('KUNCI_PENGAWAS')) props.setProperty('KUNCI_PENGAWAS', acak_(12));
+    if (!props.getProperty('PEPPER_KARTU')) props.setProperty('PEPPER_KARTU', acakHex_(64));
+    ss.getSheetByName(SH.presensi).getRange('A:F').setNumberFormat('@');
+    ss.getSheetByName(SH.alat).getRange('A:A').setNumberFormat('@');
+    ss.getSheetByName(SH.jadwal).getRange('C:D').setNumberFormat('@');
     if (!props.getProperty('ROTASI_MENIT')) props.setProperty('ROTASI_MENIT', String(ROTASI_MENIT_BAWAAN));
     if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('CBT Studio Kontemplasi · ' + ss.getName()).getId());
     if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'rotasiToken')) {
@@ -376,11 +388,14 @@ function koreksi_(soal, jaw) {
 
 /* ============================ WEB APP ============================ */
 function doGet(e) {
+  if (e && e.pathInfo) return keluar_({ ok: true, waktu_server: Math.floor(Date.now() / 1000) });   // alat presensi meminta jam
   return keluar_({ ok: true, aplikasi: 'Studio Kontemplasi CBT', versi: VERSI, sekolah: ss_().getName(), waktu: new Date().toISOString() });
 }
 function doPost(e) {
   let body = {};
   try { body = JSON.parse(e && e.postData && e.postData.contents || '{}'); } catch (err) { return keluar_({ ok: false, pesan: 'Permintaan tidak valid.' }); }
+  const rpc = String(e && e.pathInfo || '').match(/rpc\/(catat_tap|lapor_alat)$/);
+  if (rpc) { try { return keluar_(rpc[1] === 'catat_tap' ? alatTap_(body) : alatLapor_(body)); } catch (err) { return keluar_({ hasil: 'gangguan', pesan: String(err && err.message || err) }); } }
   try {
     const f = AKSI[body.aksi];
     if (!f) return keluar_({ ok: false, pesan: 'Aksi tidak dikenal.' });
@@ -404,6 +419,8 @@ const AKSI = {
   // guru / wakakur / pengawas
   publikasi: aksiPublikasi_, daftarPaket: aksiDaftarPaket_, paketDetail: aksiPaketDetail_, setujui: aksiSetujui_, aturPaket: aksiAturPaket_,
   tokenBaru: aksiTokenBaru_, monitor: aksiMonitor_, hasil: aksiHasil_,
+  // presensi kartu
+  presensi: aksiPresensi_, alatPresensi: aksiAlatPresensi_, kartuPresensi: aksiKartuPresensi_,
   // orang tua
   ortu: aksiOrtu_
 };
@@ -719,6 +736,7 @@ function isiWaliOtomatis() {
 function tulisTabel_(name, rows) {
   const s = sheet_(name), n = HEAD[name].length, last = s.getLastRow();
   if (last > 1) s.getRange(2, 1, last - 1, n).clearContent();
+  if (name === SH.jadwal) s.getRange('C:D').setNumberFormat('@');
   if (rows.length) s.getRange(2, 1, rows.length, n).setValues(rows.map(r => { const x = r.slice(0, n); while (x.length < n) x.push(''); return x.map(v => typeof v === 'string' ? teks_(v) : v); }));
 }
 function sekolahKV_() { const o = {}; rows_(SH.sekolah).forEach(r => { if (r[0]) o[String(r[0])] = r[1]; }); return o; }
@@ -748,7 +766,7 @@ function aksiKirimDataSekolah_(b) {
   const d = b.data || {}; if (!d.guru || !d.mapel || !d.kelas) return { ok: false, pesan: 'Data tidak lengkap.' };
   return denganKunci_(() => {
     const lamaG = {}; rows_(SH.guru).forEach(r => lamaG[String(r[0])] = r);
-    const peranDefault = g => { const t = String(g.tugas || '').toLowerCase(), p = []; if (/kepala sekolah/.test(t)) p.push('kepsek'); if (/kurikulum/.test(t)) p.push('wakakur'); if (/operator/.test(t)) p.push('admin'); if ((g.ajar || []).some(a => a.mapel === 'bk')) p.push('bk'); if ((g.ajar || []).length) p.push('guru'); return (p.length ? p : ['guru']).join(','); };
+    const peranDefault = g => { const t = String(g.tugas || '').toLowerCase(), p = []; if (/kepala sekolah/.test(t)) p.push('kepsek'); if (/kurikulum/.test(t)) p.push('wakakur'); if (/kesiswaan/.test(t)) p.push('kesiswaan'); if (/operator/.test(t)) p.push('admin'); if ((g.ajar || []).some(a => a.mapel === 'bk')) p.push('bk'); if ((g.ajar || []).length) p.push('guru'); return (p.length ? p : ['guru']).join(','); };
     tulisTabel_(SH.guru, d.guru.map(g => { const o = lamaG[String(g.kode)]; return [String(g.kode), g.nama, o ? o[2] : (g.nip || ''), g.gol || '', g.tugas || '', o && o[5] ? o[5] : peranDefault(g), o && o[6] !== '' ? o[6] : true]; }));
     tulisTabel_(SH.mapel, d.mapel.map(m => [m.id, m.nama, m.singkat || '', m.jpTM || m.jp || '', m.cp || m.id]));
     const lamaK = {}; rows_(SH.kelas).forEach(r => lamaK[String(r[0]).toUpperCase()] = r[2]);
@@ -791,7 +809,7 @@ function aksiOrtu_(b) {
   const nilai = last < 2 ? [] : hs.getRange(2, 1, last - 1, HEAD.HASIL.length).getValues().filter(r => String(r[2]).toUpperCase() === ps.id.toUpperCase() && pk[r[1]] && pk[r[1]].tampilOrtu)
     .map(r => { const p = pk[r[1]]; const menungguUraian = +r[8] > 0 && r[7] === ''; const tot = (+r[6] || 0) + (+r[8] || 0); return { tanggal: isoTgl_(r[0]), judul: p.judul, mapel: p.mapel, jenis: JENIS_UJIAN[p.jenis] || p.jenis, tp: p.tp, nilai: menungguUraian || !tot ? null : Math.round(((+r[5] || 0) + (+r[7] || 0)) / tot * 10000) / 100, nilaiObjektif: +r[6] ? Math.round(r[5] / r[6] * 10000) / 100 : null, menungguUraian }; })
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-  return { ok: true, sekolah: K.nama || ss_().getName(), anak: { nama: ps.nama, kelas: ps.kelas, nisn: c.username.replace(/^(\d{3})\d+(\d{2})$/, '$1•••••$2'), waliKelas: namaGuru(kl.wali), guruWali: namaGuru(ps.wali) }, jadwal, agenda, pengumuman, nilai };
+  return { ok: true, sekolah: K.nama || ss_().getName(), anak: { nama: ps.nama, kelas: ps.kelas, nisn: c.username.replace(/^(\d{3})\d+(\d{2})$/, '$1•••••$2'), waliKelas: namaGuru(kl.wali), guruWali: namaGuru(ps.wali) }, jadwal, agenda, pengumuman, nilai, kehadiran: kehadiranAnak_(ps) };
 }
 
 /* ============================ CBT: HAK AKSES ============================ */
@@ -980,4 +998,356 @@ function analisis_(id) {
   s.getRange(3, 1, out.length, out[0].length).setValues(out);
   s.getRange(3, 1, 1, out[0].length).setFontWeight('bold').setBackground('#1f3d8f').setFontColor('#ffffff');
   return { ok: true, pesan: 'Analisis selesai: lihat sheet ' + SH.analisis + '.' };
+}
+
+/* ============================ PRESENSI KARTU (MIFARE) ============================
+ * Alat: ESP32-C3/S3 + RC522 (firmware Cikaracak Hadir, TIDAK disertakan di repo ini).
+ * Alat tidak punya akun. Setiap permintaan ditandatangani dengan kunci alat (32 byte):
+ *   catat_tap : tanda = hex(HMAC-SHA256(kunci, alat \n waktu \n nonce \n UID \n offline(1|0)))
+ *   lapor_alat: tanda = hex(HMAC-SHA256(kunci, alat \n waktu \n versi \n antrean))
+ * Alat mengirim POST JSON ke  <URL /exec>/rest/v1/rpc/catat_tap  (dan .../lapor_alat).
+ * UID kartu tidak pernah disimpan: KARTU berisi sidik = HMAC-SHA256(UID, pepper rahasia).
+ * Kunci alat & pepper ada di Script Properties (tidak terlihat oleh orang yang membuka spreadsheet).
+ * Tidak ada tap = "belum tercatat", BUKAN Alpa. S/I/A diisi wali kelas/kesiswaan/piket beserta alasan.
+ */
+const STATUS_PRESENSI = { H: 'Hadir', T: 'Hadir (terlambat)', S: 'Sakit', I: 'Izin', A: 'Alpa', D: 'Dispensasi', '-': 'Belum tercatat' };
+const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function acakHex_(n) { let s = ''; while (s.length < n) s += Utilities.getUuid().replace(/-/g, ''); return s.slice(0, n).toLowerCase(); }
+function hexKeBytes_(h) { const a = []; for (let i = 0; i < h.length; i += 2) { const v = parseInt(h.substr(i, 2), 16); a.push(v > 127 ? v - 256 : v); } return a; }
+function bytesKeHex_(b) { return b.map(x => ((x + 256) % 256).toString(16).padStart(2, '0')).join(''); }
+function hmacHex_(kunciHex, pesan) { return bytesKeHex_(Utilities.computeHmacSha256Signature(Utilities.newBlob(pesan).getBytes(), hexKeBytes_(kunciHex))); }
+function sidikKartu_(uid) {
+  const p = PropertiesService.getScriptProperties(); let pep = p.getProperty('PEPPER_KARTU');
+  if (!pep) { pep = acakHex_(64); p.setProperty('PEPPER_KARTU', pep); }
+  return hmacHex_(pep, String(uid).toUpperCase());
+}
+function zona_() { return Session.getScriptTimeZone() || 'Asia/Jakarta'; }
+function tglIso_(d) { return Utilities.formatDate(d, zona_(), 'yyyy-MM-dd'); }
+function jamMenit_(d) { const t = Utilities.formatDate(d, zona_(), 'HH:mm').split(':'); return +t[0] * 60 + +t[1]; }
+function fmtMenit_(m) { return m == null || m === '' ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+/* "06.20", "6:20", 6.2 (angka hasil konversi Sheets), atau Date (sel waktu) → menit */
+function keMenit_(v) {
+  if (v === '' || v == null) return null;
+  if (v instanceof Date) return jamMenit_(v);
+  if (typeof v === 'number') { const h = Math.floor(v); return h * 60 + Math.round((v - h) * 100); }
+  const m = String(v).trim().match(/^(\d{1,2})[.:](\d{2})/); return m ? +m[1] * 60 + +m[2] : null;
+}
+function hariDari_(iso) { return HARI_ID[new Date(iso + 'T12:00:00Z').getUTCDay()]; }
+function tambahHari_(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
+/* Aturan jam: SEKOLAH (presensi_masuk, presensi_pulang, presensi_pulang_jumat, presensi_toleransi, presensi_hari)
+   bila diisi; bila tidak, diturunkan dari JADWAL (kegiatan pertama = masuk, terakhir = pulang). */
+function aturanPresensi_() {
+  const c = cache_().get('aturanPresensi'); if (c) return JSON.parse(c);
+  const K = sekolahKV_(), hari = {};
+  rows_(SH.jadwal).forEach(r => {
+    const h = String(r[0]).trim(); if (!h) return;
+    const a = keMenit_(r[2]), b = keMenit_(r[3]); const o = hari[h] = hari[h] || { masuk: null, pulang: null };
+    if (a != null && (o.masuk == null || a < o.masuk)) o.masuk = a;
+    if (b != null && (o.pulang == null || b > o.pulang)) o.pulang = b;
+  });
+  const daftar = K.presensi_hari ? String(K.presensi_hari).split(',').map(x => x.trim()).filter(Boolean) : Object.keys(hari).length ? Object.keys(hari) : ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
+  const out = { toleransi: +K.presensi_toleransi || 0, hari: {} };
+  daftar.forEach(h => {
+    const j = hari[h] || {};
+    out.hari[h] = { masuk: keMenit_(K.presensi_masuk) ?? j.masuk ?? 420, pulang: keMenit_(K['presensi_pulang_' + h.toLowerCase()]) ?? keMenit_(K.presensi_pulang) ?? j.pulang ?? 840 };
+  });
+  const libur = rows_(SH.kalender).filter(r => r[1] && /libur/i.test(String(r[3]))).map(r => ({ mulai: isoTgl_(r[1]), selesai: isoTgl_(r[2] || r[1]), ket: String(r[4] || ''), tingkat: String(r[5] || '7,8,9').split(',').map(x => x.trim()) }));
+  out.libur = libur;
+  try { cache_().put('aturanPresensi', JSON.stringify(out), 600); } catch (e) { }
+  return out;
+}
+/* null bila bukan hari sekolah untuk tingkat itu; selain itu {masuk, pulang, toleransi} */
+function hariSekolah_(iso, tingkat, A) {
+  A = A || aturanPresensi_();
+  const j = A.hari[hariDari_(iso)]; if (!j) return null;
+  const lib = A.libur.find(l => iso >= l.mulai && iso <= l.selesai && (!tingkat || l.tingkat.includes(String(tingkat))));
+  if (lib) return null;
+  return { masuk: j.masuk, pulang: j.pulang, toleransi: A.toleransi };
+}
+function siswaSemua_() {
+  return rows_(SH.siswa).filter(r => r[0] && (r[7] === '' || bool_(r[7]))).map(r => ({ id: String(r[0]).trim(), nisn: String(r[1] || ''), nama: String(r[2]).trim(), lp: String(r[3] || ''), kelas: String(r[4]).trim().toUpperCase(), absen: +r[5] || 0, wali: String(r[6] || '') }));
+}
+function kartuAktif_() {
+  return rows_(SH.kartu).map((r, i) => ({ row: i + 2, sidik: String(r[0]), siswa: String(r[1]), aktif: bool_(r[2]), at: r[3] })).filter(k => k.sidik && k.aktif);
+}
+function presensiBaca_(filter) {
+  const I = idx_('PRESENSI');
+  return rows_(SH.presensi).map((r, i) => ({ row: i + 2, kunci: String(r[0]), tanggal: r[I['Tanggal']] instanceof Date ? isoTgl_(r[I['Tanggal']]) : String(r[I['Tanggal']]), siswa: String(r[I['ID siswa']]), kelas: String(r[I['Kelas']]),
+    masuk: keMenit_(r[I['Masuk']]), pulang: keMenit_(r[I['Pulang']]), terlambat: +r[I['Terlambat (menit)']] || 0, status: String(r[I['Status']] || ''), alasan: String(r[I['Alasan']] || ''), oleh: String(r[I['Diubah oleh']] || '') }))
+    .filter(p => p.kunci && (!filter || filter(p)));
+}
+function tulisPresensi_(p) {
+  const row = [p.tanggal + '|' + p.siswa, p.tanggal, p.siswa, p.kelas, fmtMenit_(p.masuk), fmtMenit_(p.pulang), p.terlambat || 0, p.status || '', teks_(p.alasan || ''), p.oleh || '', new Date()];
+  if (p.row) tulisBaris_(SH.presensi, p.row, row); else p.row = tambahBaris_(SH.presensi, row);
+  return p;
+}
+function cariPresensi_(tanggal, siswa) {
+  const r = cariBaris_(SH.presensi, tanggal + '|' + siswa); if (!r) return null;
+  const x = bacaBaris_(SH.presensi, r);
+  return { row: r, tanggal, siswa, kelas: String(x[3]), masuk: keMenit_(x[4]), pulang: keMenit_(x[5]), terlambat: +x[6] || 0, status: String(x[7] || ''), alasan: String(x[8] || ''), oleh: String(x[9] || '') };
+}
+/* status satu hari: S/I/A/D manual menang; lalu tap (H/T); selain itu "-" */
+function statusHari_(p) {
+  if (!p) return '-';
+  if (p.status && p.status !== 'H') return p.status;
+  if (p.masuk != null || p.pulang != null) return p.terlambat > 0 ? 'T' : 'H';
+  return p.status === 'H' ? 'H' : '-';
+}
+function namaPanggil_(nama) { return String(nama).split(/\s+/)[0].replace(/[^\x20-\x7E]/g, '').slice(0, 20); }
+
+/* ---------- dipanggil ALAT ---------- */
+function alatSah_(id, pesan, tanda) {
+  if (!/^[0-9a-f]{64}$/.test(String(tanda || ''))) return null;
+  const k = PropertiesService.getScriptProperties().getProperty('ALAT:' + id); if (!k) return null;
+  if (hmacHex_(k, pesan) !== tanda) return null;
+  const r = cariBaris_(SH.alat, id); if (!r) return null;
+  const x = bacaBaris_(SH.alat, r);
+  return { row: r, id, nama: String(x[1]), titik: String(x[2]), aktif: x[3] === '' || bool_(x[3]) };
+}
+function alatTap_(b) {
+  const alat = String(b.p_alat || ''), uid = String(b.p_uid || '').toUpperCase(), nonce = String(b.p_nonce || ''), w = Number(b.p_waktu), off = b.p_offline;
+  if (!/^[A-Z0-9]{8}$/.test(alat) || !/^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid) || !/^[A-Za-z0-9]{8,32}$/.test(nonce) || !(w >= 0) || typeof off !== 'boolean')
+    return { hasil: 'format_salah' };
+  const a = alatSah_(alat, alat + '\n' + b.p_waktu + '\n' + nonce + '\n' + uid + '\n' + (off ? '1' : '0'), String(b.p_tanda || ''));
+  if (!a) return { hasil: 'tanda_salah' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { hasil: 'sibuk' };   // alat menyimpan ke antrean dan mengirim ulang nanti
+  try { return catatTap_(a, uid, w, nonce, off); } finally { lock.releaseLock(); }
+}
+function catatTap_(a, uid, w, nonce, off) {
+  const kTap = a.id + ':' + nonce, ck = 'tap:' + kTap;
+  const lama = cache_().get(ck); if (lama) return Object.assign(JSON.parse(lama), { ulang: true });
+  const ts = sheet_(SH.tap), last = ts.getLastRow();
+  if (last > 1) { const n = Math.min(3000, last - 1), col = ts.getRange(last - n + 1, 1, n, 8).getValues(); for (let i = col.length - 1; i >= 0; i--) if (String(col[i][0]) === kTap) { try { return Object.assign(JSON.parse(col[i][7]), { ulang: true }); } catch (e) { return { hasil: 'sudah', ulang: true }; } } }
+  const now = new Date(); let waktu = w === 0 ? now : new Date(w * 1000);
+  let hasil, siswa = null, telat = 0;
+  if (!a.aktif) hasil = 'nonaktif';
+  else if (waktu > new Date(now.getTime() + 5 * 6e4)) hasil = 'waktu_salah';
+  else if (waktu < new Date(now.getTime() - 7 * 864e5)) hasil = 'kedaluwarsa';
+  else {
+    if (!off && waktu < new Date(now.getTime() - 10 * 6e4)) waktu = now;   // alat mengaku online tapi jamnya tertinggal
+    const tgl = tglIso_(waktu), jam = jamMenit_(waktu), sidik = sidikKartu_(uid);
+    const daftar = !off && cache_().get('daftar:' + a.id);
+    const semua = siswaSemua_(), cariSiswa = id => semua.find(s => s.id === id) || null;
+    if (daftar) {
+      const d = JSON.parse(daftar); siswa = cariSiswa(d.siswa);
+      const ks = kartuAktif_();
+      if (ks.some(k => k.sidik === sidik && k.siswa !== d.siswa)) hasil = 'kartu_terpakai';
+      else if (!siswa) hasil = 'tidak_dikenal';
+      else { pasangKartu_(sidik, siswa.id, d.oleh, 'alat ' + a.id); hasil = 'terdaftar'; log_('', siswa.id, siswa.kelas, '', 'kartu_daftar', { alat: a.id, oleh: d.oleh }); }
+      cache_().remove('daftar:' + a.id); cache_().put('daftarHasil:' + a.id, JSON.stringify({ siswa: d.siswa, hasil }), 300);
+    } else {
+      const k = kartuAktif_().find(x => x.sidik === sidik); siswa = k && cariSiswa(k.siswa);
+      if (!siswa) hasil = 'tidak_dikenal';
+      else {
+        const j = hariSekolah_(tgl, siswa.kelas.charAt(0));
+        if (!j) hasil = 'libur';
+        else {
+          const p = cariPresensi_(tgl, siswa.id) || { tanggal: tgl, siswa: siswa.id, kelas: siswa.kelas, masuk: null, pulang: null, terlambat: 0, status: '', alasan: '', oleh: '' };
+          const t = jam > j.masuk + j.toleransi ? jam - j.masuk : 0;
+          const terakhir = Math.max(p.masuk == null ? -1 : p.masuk, p.pulang == null ? -1 : p.pulang);
+          if (terakhir < 0) {
+            if (jam < j.pulang) { p.masuk = jam; p.terlambat = t; hasil = t > 0 ? 'terlambat' : 'hadir'; telat = t; }
+            else { p.pulang = jam; hasil = 'pulang'; }
+          } else if (Math.abs(jam - terakhir) < 30) hasil = 'sudah';
+          else if (p.masuk != null && jam < p.masuk) {   // tap lama dari antrean offline datang belakangan
+            if (p.pulang == null) p.pulang = p.masuk;
+            p.masuk = jam; p.terlambat = t; hasil = t > 0 ? 'terlambat' : 'hadir'; telat = t;
+          } else { p.pulang = Math.max(p.pulang == null ? jam : p.pulang, jam); hasil = jam >= j.pulang ? 'pulang' : 'pulang_awal'; }
+          if (hasil !== 'sudah') { p.oleh = p.oleh || 'alat ' + a.id; tulisPresensi_(p); }
+        }
+      }
+    }
+  }
+  const balas = { hasil, jam: Utilities.formatDate(waktu, zona_(), 'HH:mm') };
+  if (siswa) balas.nama = namaPanggil_(siswa.nama);
+  if (hasil === 'terlambat') balas.terlambat_menit = telat;
+  ts.appendRow([kTap, waktu, now, a.id, off, siswa ? siswa.id : '', hasil, JSON.stringify(balas)]);
+  sheet_(SH.alat).getRange(a.row, 7).setValue(now);
+  cache_().put(ck, JSON.stringify(balas), 21600);
+  return balas;
+}
+function pasangKartu_(sidik, siswaId, oleh, cara) {
+  const s = sheet_(SH.kartu);
+  rows_(SH.kartu).forEach((r, i) => { if (bool_(r[2]) && (String(r[1]) === siswaId || String(r[0]) === sidik)) s.getRange(i + 2, 3).setValue(false); });
+  s.appendRow([sidik, siswaId, true, new Date(), oleh || '', cara || '']);
+}
+function alatLapor_(b) {
+  const alat = String(b.p_alat || ''), w = Number(b.p_waktu), versi = String(b.p_versi || ''), ant = Number(b.p_antrean);
+  if (!/^[A-Z0-9]{8}$/.test(alat) || !(w >= 0) || !/^[0-9A-Za-z._-]{1,20}$/.test(versi) || !(ant >= 0)) return { hasil: 'format_salah' };
+  const a = alatSah_(alat, alat + '\n' + b.p_waktu + '\n' + versi + '\n' + b.p_antrean, String(b.p_tanda || ''));
+  if (!a) return { hasil: 'tanda_salah' };
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - w) > 300) return { hasil: 'waktu_salah', waktu_server: now };
+  sheet_(SH.alat).getRange(a.row, 5, 1, 3).setValues([[teks_(versi), ant, new Date()]]);
+  return { hasil: a.aktif ? 'ok' : 'nonaktif', waktu_server: now, alat: a.nama, sekolah: String(sekolahKV_().nama || ss_().getName()).slice(0, 40) };
+}
+
+/* ---------- hak akses presensi ---------- */
+const LIHAT_SEMUA = ['kepsek', 'wakakur', 'kesiswaan', 'piket', 'bk'];
+function hakPresensi_(c) {
+  const semua = punya_(c, ...LIHAT_SEMUA), kelasAll = master_().kelas.map(k => k.kelas);
+  const ajar = [...new Set((c.ajar || []).flatMap(a => a.kelas))];
+  const lihat = semua ? kelasAll : [...new Set([...(c.kelasWali || []), ...ajar])].filter(k => kelasAll.includes(k)).sort();
+  const ubah = punya_(c, 'kesiswaan', 'piket') ? kelasAll : (c.kelasWali || []).slice();
+  const kartu = punya_(c, 'kesiswaan') ? kelasAll : (c.kelasWali || []).slice();
+  return { lihat, ubah, kartu, alat: punya_(c, 'kesiswaan'), dampingan: (c.dampingan || 0) > 0 };
+}
+function wajibStaf_(b) { const c = ctx_(b, true); if (c.jenis === 'ortu') throw new Error('Tidak diizinkan.'); return c; }
+function sekarangIso_() { return tglIso_(new Date()); }
+
+function aksiPresensi_(b) {
+  const c = wajibStaf_(b), H = hakPresensi_(c), op = b.op || 'harian';
+  if (op === 'hak') return { ok: true, hak: H, status: STATUS_PRESENSI, hariIni: sekarangIso_() };
+  if (op === 'harian') {
+    const tgl = /^\d{4}-\d{2}-\d{2}$/.test(b.tanggal || '') ? b.tanggal : sekarangIso_();
+    let siswa;
+    if (b.kelas === '@dampingan') siswa = siswaSemua_().filter(s => s.wali === c.kode);
+    else { const k = String(b.kelas || '').toUpperCase(); if (!H.lihat.includes(k)) return { ok: false, pesan: 'Anda tidak berhak melihat presensi kelas ' + k + '.' }; siswa = siswaSemua_().filter(s => s.kelas === k); }
+    siswa.sort((x, y) => x.kelas.localeCompare(y.kelas) || x.absen - y.absen || x.nama.localeCompare(y.nama));
+    const ids = new Set(siswa.map(s => s.id)), pr = {}; presensiBaca_(p => p.tanggal === tgl && ids.has(p.siswa)).forEach(p => pr[p.siswa] = p);
+    const kartu = new Set(kartuAktif_().map(k => k.siswa)), A = aturanPresensi_();
+    const ringkas = { H: 0, T: 0, S: 0, I: 0, A: 0, D: 0, '-': 0 };
+    const list = siswa.map(s => { const p = pr[s.id], st = statusHari_(p); ringkas[st]++; return { id: s.id, nama: s.nama, kelas: s.kelas, absen: s.absen, lp: s.lp, kartu: kartu.has(s.id), masuk: p ? fmtMenit_(p.masuk) : '', pulang: p ? fmtMenit_(p.pulang) : '', terlambat: p ? p.terlambat : 0, status: st, alasan: p ? p.alasan : '', oleh: p ? p.oleh : '', bolehUbah: H.ubah.includes(s.kelas) }; });
+    const tk = siswa[0] ? siswa[0].kelas.charAt(0) : (String(b.kelas || '').charAt(0) || '');
+    return { ok: true, tanggal: tgl, hari: hariDari_(tgl), sekolah: !!hariSekolah_(tgl, tk, A), aturan: A.hari[hariDari_(tgl)] ? { masuk: fmtMenit_(A.hari[hariDari_(tgl)].masuk), pulang: fmtMenit_(A.hari[hariDari_(tgl)].pulang), toleransi: A.toleransi } : null, ringkas, siswa: list };
+  }
+  if (op === 'ubah') {
+    const tgl = String(b.tanggal || ''), st = String(b.status || '').toUpperCase(), alasan = String(b.alasan || '').slice(0, 200);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > sekarangIso_()) return { ok: false, pesan: 'Tanggal tidak valid.' };
+    if (!['', 'H', 'S', 'I', 'A', 'D'].includes(st)) return { ok: false, pesan: 'Status tidak dikenal.' };
+    if (['S', 'I', 'D'].includes(st) && !alasan.trim()) return { ok: false, pesan: 'Tulis alasan/keterangan untuk Sakit, Izin, atau Dispensasi.' };
+    const s = siswaSemua_().find(x => x.id === String(b.siswa)); if (!s) return { ok: false, pesan: 'Siswa tidak ditemukan.' };
+    if (!H.ubah.includes(s.kelas)) return { ok: false, pesan: 'Hanya wali kelas ' + s.kelas + ', kesiswaan, atau piket yang boleh mengubah.' };
+    return denganKunci_(() => {
+      const p = cariPresensi_(tgl, s.id) || { tanggal: tgl, siswa: s.id, kelas: s.kelas, masuk: null, pulang: null, terlambat: 0 };
+      const sebelum = statusHari_(p);
+      p.status = st; p.alasan = alasan; p.oleh = c.username; tulisPresensi_(p);
+      log_('', s.id, s.kelas, '', 'presensi_ubah', { tanggal: tgl, dari: sebelum, ke: st || '(ikut tap)', alasan, oleh: c.username });
+      return { ok: true, status: statusHari_(p) };
+    });
+  }
+  if (op === 'alpaBelum') {   // wali kelas: semua yang belum tercatat pada tanggal itu → Alpa
+    const tgl = String(b.tanggal || ''), k = String(b.kelas || '').toUpperCase();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > sekarangIso_()) return { ok: false, pesan: 'Tanggal tidak valid.' };
+    if (!H.ubah.includes(k)) return { ok: false, pesan: 'Hanya wali kelas ' + k + ', kesiswaan, atau piket.' };
+    if (!hariSekolah_(tgl, k.charAt(0))) return { ok: false, pesan: 'Tanggal itu bukan hari sekolah.' };
+    return denganKunci_(() => {
+      const ada = {}; presensiBaca_(p => p.tanggal === tgl && p.kelas === k).forEach(p => ada[p.siswa] = p);
+      let n = 0;
+      siswaSemua_().filter(x => x.kelas === k).forEach(x => { const p = ada[x.id]; if (statusHari_(p) !== '-') return; const q = p || { tanggal: tgl, siswa: x.id, kelas: k, masuk: null, pulang: null, terlambat: 0 }; q.status = 'A'; q.alasan = String(b.alasan || 'tanpa keterangan').slice(0, 200); q.oleh = c.username; tulisPresensi_(q); n++; });
+      log_('', '', k, '', 'presensi_alpa', { tanggal: tgl, jumlah: n, oleh: c.username });
+      return { ok: true, jumlah: n };
+    });
+  }
+  if (op === 'rekap') {
+    const k = String(b.kelas || '').toUpperCase();
+    let siswa = b.kelas === '@dampingan' ? siswaSemua_().filter(s => s.wali === c.kode) : H.lihat.includes(k) ? siswaSemua_().filter(s => s.kelas === k) : null;
+    if (!siswa) return { ok: false, pesan: 'Anda tidak berhak melihat kelas ini.' };
+    const hari = sekarangIso_(), mulai = mulaiPresensi_(), dari0 = /^\d{4}-\d{2}-\d{2}$/.test(b.dari || '') ? b.dari : awalSemester_(hari), dari = dari0 < mulai ? mulai : dari0, sampai = /^\d{4}-\d{2}-\d{2}$/.test(b.sampai || '') && b.sampai < hari ? b.sampai : hari;
+    if (dari > sampai || (new Date(sampai) - new Date(dari)) > 400 * 864e5) return { ok: false, pesan: 'Rentang tanggal tidak valid (maks. 1 tahun).' };
+    siswa.sort((x, y) => x.kelas.localeCompare(y.kelas) || x.absen - y.absen);
+    const ids = new Set(siswa.map(s => s.id)), pr = {}; presensiBaca_(p => ids.has(p.siswa) && p.tanggal >= dari && p.tanggal <= sampai).forEach(p => pr[p.siswa + '|' + p.tanggal] = p);
+    const A = aturanPresensi_(), efektif = {};
+    const efektifUntuk = t => efektif[t] = efektif[t] || (() => { const d = []; for (let x = dari; x <= sampai; x = tambahHari_(x, 1)) if (hariSekolah_(x, t, A)) d.push(x); return d; })();
+    const out = siswa.map(s => { const n = { H: 0, T: 0, S: 0, I: 0, A: 0, D: 0, '-': 0 }, hariList = efektifUntuk(s.kelas.charAt(0)); hariList.forEach(t => n[statusHari_(pr[s.id + '|' + t])]++); const hadir = n.H + n.T + n.D; return { id: s.id, nama: s.nama, kelas: s.kelas, absen: s.absen, n, efektif: hariList.length, persen: hariList.length ? Math.round(hadir / hariList.length * 1000) / 10 : null }; });
+    return { ok: true, dari, sampai, siswa: out };
+  }
+  return { ok: false, pesan: 'Operasi presensi tidak dikenal.' };
+}
+/* hari pertama presensi dipakai (SEKOLAH.presensi_mulai, atau tanggal tercatat paling awal) — hari sebelum itu tidak dihitung */
+function mulaiPresensi_() {
+  const K = sekolahKV_(); if (K.presensi_mulai) return isoTgl_(K.presensi_mulai);
+  const c = cache_().get('mulaiPresensi'); if (c) return c;
+  let m = ''; presensiBaca_().forEach(p => { if (!m || p.tanggal < m) m = p.tanggal; });
+  if (m) cache_().put('mulaiPresensi', m, 3600);
+  return m || sekarangIso_();
+}
+function awalSemester_(iso) { const y = +iso.slice(0, 4), m = +iso.slice(5, 7); return m >= 7 ? y + '-07-01' : y + '-01-01'; }
+
+/* ---------- alat (admin / kesiswaan) ---------- */
+function aksiAlatPresensi_(b) {
+  const c = wajibStaf_(b); if (!hakPresensi_(c).alat) return { ok: false, pesan: 'Hanya admin atau kesiswaan yang mengelola alat.' };
+  const op = b.op || 'daftar', P = PropertiesService.getScriptProperties();
+  const daftar = () => rows_(SH.alat).filter(r => r[0]).map(r => ({ id: String(r[0]), nama: String(r[1]), titik: String(r[2] || 'gerbang'), aktif: r[3] === '' || bool_(r[3]), versi: String(r[4] || ''), antrean: r[5] === '' ? null : +r[5], kontak: r[6] ? new Date(r[6]).toISOString() : null }));
+  if (op === 'daftar') return { ok: true, alat: daftar() };
+  return denganKunci_(() => {
+    if (op === 'buat') {
+      const nama = String(b.nama || '').trim().slice(0, 40) || 'Alat gerbang', titik = ['gerbang', 'kantin', 'perpustakaan', 'lainnya'].includes(b.titik) ? b.titik : 'gerbang';
+      let id; do { id = acak_(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'); } while (cariBaris_(SH.alat, id));
+      const kunci = acakHex_(64); P.setProperty('ALAT:' + id, kunci);
+      tambahBaris_(SH.alat, [id, teks_(nama), titik, true, '', '', '', new Date()]);
+      log_('', '', '', '', 'alat_buat', { id, nama, oleh: c.username });
+      return { ok: true, id, kunci, alat: daftar() };   // kunci hanya ditampilkan SEKALI
+    }
+    const r = cariBaris_(SH.alat, String(b.id || '')); if (!r) return { ok: false, pesan: 'Alat tidak ditemukan.' };
+    if (op === 'kunciBaru') { const kunci = acakHex_(64); P.setProperty('ALAT:' + b.id, kunci); log_('', '', '', '', 'alat_kunci', { id: b.id, oleh: c.username }); return { ok: true, id: b.id, kunci, alat: daftar() }; }
+    if (op === 'atur') { const s = sheet_(SH.alat); if (b.nama != null) s.getRange(r, 2).setValue(teks_(String(b.nama).slice(0, 40))); if (b.aktif != null) s.getRange(r, 4).setValue(!!b.aktif); return { ok: true, alat: daftar() }; }
+    if (op === 'hapus') { sheet_(SH.alat).deleteRow(r); cache_().remove('row:' + SH.alat + ':' + b.id); P.deleteProperty ? P.deleteProperty('ALAT:' + b.id) : P.setProperty('ALAT:' + b.id, ''); log_('', '', '', '', 'alat_hapus', { id: b.id, oleh: c.username }); return { ok: true, alat: daftar() }; }
+    return { ok: false, pesan: 'Operasi alat tidak dikenal.' };
+  });
+}
+
+/* ---------- kartu siswa (admin / kesiswaan / wali kelas) ---------- */
+function aksiKartuPresensi_(b) {
+  const c = wajibStaf_(b), H = hakPresensi_(c), op = b.op;
+  const s = b.siswa ? siswaSemua_().find(x => x.id === String(b.siswa)) : null;
+  if (b.siswa && !s) return { ok: false, pesan: 'Siswa tidak ditemukan.' };
+  if (s && !H.kartu.includes(s.kelas)) return { ok: false, pesan: 'Hanya wali kelas ' + s.kelas + ' atau kesiswaan yang boleh mengatur kartu.' };
+  if (op === 'alat') return { ok: true, alat: rows_(SH.alat).filter(r => r[0] && (r[3] === '' || bool_(r[3]))).map(r => ({ id: String(r[0]), nama: String(r[1]), kontak: r[6] ? new Date(r[6]).toISOString() : null })) };
+  if (op === 'mulai') {   // kartu berikutnya yang ditempel pada alat ini (90 detik) menjadi kartu siswa tsb.
+    if (!s) return { ok: false, pesan: 'Pilih siswa.' };
+    if (!cariBaris_(SH.alat, String(b.alat || ''))) return { ok: false, pesan: 'Alat tidak ditemukan.' };
+    cache_().remove('daftarHasil:' + b.alat);
+    cache_().put('daftar:' + b.alat, JSON.stringify({ siswa: s.id, oleh: c.username }), 90);
+    return { ok: true, berlaku: 90 };
+  }
+  if (op === 'cek') {
+    const h = cache_().get('daftarHasil:' + b.alat); if (h) { const o = JSON.parse(h); if (o.siswa === (s && s.id)) return { ok: true, selesai: true, hasil: o.hasil }; }
+    const d = cache_().get('daftar:' + b.alat); return { ok: true, selesai: false, menunggu: !!d };
+  }
+  if (op === 'batal') { cache_().remove('daftar:' + b.alat); return { ok: true }; }
+  if (op === 'manual') {   // UID diketik (mis. dari pembaca USB/HP NFC atau firmware uji kartu)
+    const uid = String(b.uid || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+    if (!s || !/^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)) return { ok: false, pesan: 'UID harus 8, 14, atau 20 digit heksadesimal (contoh: 04A1B2C3).' };
+    return denganKunci_(() => {
+      const sidik = sidikKartu_(uid);
+      if (kartuAktif_().some(k => k.sidik === sidik && k.siswa !== s.id)) return { ok: false, pesan: 'Kartu ini sudah dipakai siswa lain. Cabut dulu dari siswa tersebut.' };
+      pasangKartu_(sidik, s.id, c.username, 'manual'); log_('', s.id, s.kelas, '', 'kartu_daftar', { cara: 'manual', oleh: c.username });
+      return { ok: true };
+    });
+  }
+  if (op === 'cabut') {
+    if (!s) return { ok: false, pesan: 'Pilih siswa.' };
+    return denganKunci_(() => { const sh = sheet_(SH.kartu); let n = 0; rows_(SH.kartu).forEach((r, i) => { if (String(r[1]) === s.id && bool_(r[2])) { sh.getRange(i + 2, 3).setValue(false); n++; } }); log_('', s.id, s.kelas, '', 'kartu_cabut', { oleh: c.username }); return { ok: true, dicabut: n }; });
+  }
+  return { ok: false, pesan: 'Operasi kartu tidak dikenal.' };
+}
+
+/* ---------- portal orang tua ---------- */
+function kehadiranAnak_(ps) {
+  const hari = sekarangIso_(), mulai = mulaiPresensi_(), dari = awalSemester_(hari) < mulai ? mulai : awalSemester_(hari), tk = ps.kelas.charAt(0), A = aturanPresensi_();
+  const pr = {}; presensiBaca_(p => p.siswa === ps.id && p.tanggal >= dari).forEach(p => pr[p.tanggal] = p);
+  const n = { H: 0, T: 0, S: 0, I: 0, A: 0, D: 0, '-': 0 }, harian = [];
+  let efektif = 0;
+  for (let t = dari; t <= hari; t = tambahHari_(t, 1)) {
+    const j = hariSekolah_(t, tk, A); if (!j) continue;
+    const p = pr[t], st = statusHari_(p);
+    if (t === hari && st === '-') { harian.push({ tanggal: t, hari: hariDari_(t), status: '-', hariIni: true }); continue; }   // hari ini belum selesai
+    efektif++; n[st]++;
+    harian.push({ tanggal: t, hari: hariDari_(t), status: st, masuk: p ? fmtMenit_(p.masuk) : '', pulang: p ? fmtMenit_(p.pulang) : '', terlambat: p ? p.terlambat : 0, alasan: p && ['S', 'I', 'D', 'A'].includes(st) ? p.alasan : '' });
+  }
+  const hadir = n.H + n.T + n.D;
+  return { dari, sampai: hari, efektif, rekap: n, persen: efektif ? Math.round(hadir / efektif * 1000) / 10 : null, harian: harian.reverse().slice(0, 60), label: STATUS_PRESENSI, adaKartu: kartuAktif_().some(k => k.siswa === ps.id) };
+}
+
+/* ---------- menu: tandai Alpa ---------- */
+function tandaiAlpaHariIni() {
+  const ui = SpreadsheetApp.getUi(), tgl = sekarangIso_();
+  if (ui.alert('Tandai Alpa?', 'Semua siswa yang BELUM tercatat hari ini (' + tgl + ', tanpa tap dan tanpa keterangan) akan ditandai Alpa. Lanjutkan?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const A = aturanPresensi_(), ada = new Set(presensiBaca_(p => p.tanggal === tgl && statusHari_(p) !== '-').map(p => p.siswa));
+  let n = 0;
+  siswaSemua_().forEach(s => { if (ada.has(s.id) || !hariSekolah_(tgl, s.kelas.charAt(0), A)) return; const p = cariPresensi_(tgl, s.id) || { tanggal: tgl, siswa: s.id, kelas: s.kelas, masuk: null, pulang: null, terlambat: 0 }; p.status = 'A'; p.alasan = 'tanpa keterangan (otomatis)'; p.oleh = 'menu'; tulisPresensi_(p); n++; });
+  ui.alert(n + ' siswa ditandai Alpa untuk ' + tgl + '. Wali kelas masih bisa mengubahnya di Studio.');
 }

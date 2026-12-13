@@ -35,12 +35,16 @@ Peran pengguna dan hak aksesnya: [apps-script/README.md → Peran & hak akses](a
 | Database induk | Satu Google Spreadsheet: SEKOLAH, GURU, MAPEL, KELAS, SISWA, MENGAJAR, JADWAL, KALENDER, AKUN, PENGUMUMAN + tabel ujian. [Struktur & pemasangan](apps-script/README.md) |
 | Sinkron Studio | Admin mengirim data Studio ke database sekali; perangkat guru lain **mengambil data sekolah** terbaru (guru, penugasan, jadwal, kalender) |
 | Login guru & staf | Nama pengguna + sandi (dibuat admin, wajib diganti saat masuk pertama), sesi 6 jam, kunci sementara setelah 5 kali salah |
-| Peran | admin, kepala sekolah, wakakur, guru mapel, guru BK; wali kelas & guru wali terbaca otomatis dari data kelas/siswa |
+| Peran | admin, kepala sekolah, wakakur, kesiswaan, guru piket, guru mapel, guru BK; wali kelas & guru wali terbaca otomatis dari data kelas/siswa |
 | Hak ujian | Guru membuat formatif/sumatif lingkup materi hanya untuk mapel & kelas yang diampu; **sumatif akhir** disusun tim mapel lalu **diperiksa & diterbitkan wakakur** |
 
 ### ✅ Portal orang tua
 
-Halaman [`ortu/`](ortu/): masuk dengan **NISN anak + PIN**, lalu melihat wali kelas & guru wali, jadwal pelajaran anak, agenda sekolah, hasil ujian yang dibagikan guru (per TP), dan pengumuman. Orang tua bisa mengganti PIN sendiri.
+Halaman [`ortu/`](ortu/): masuk dengan **NISN anak + PIN**, lalu melihat **kehadiran** (hari ini, rekap semester, riwayat), wali kelas & guru wali, jadwal pelajaran anak, agenda sekolah, hasil ujian yang dibagikan guru (per TP), dan pengumuman. Orang tua bisa mengganti PIN sendiri.
+
+### ✅ Presensi kartu MIFARE
+
+Murid menempelkan kartu di alat gerbang (ESP32-C3/S3 + RC522, firmware terpisah). Jam masuk/pulang dan keterlambatan tercatat di database sekolah; wali kelas melengkapi Sakit/Izin/Alpa; kesiswaan mengelola alat dan kartu; orang tua melihat kehadiran anak di portal. UID kartu tidak disimpan. Pemasangan & protokol alat: [docs/PRESENSI-MIFARE.md](docs/PRESENSI-MIFARE.md).
 
 ### ✅ Bank soal & ujian CBT
 
@@ -137,12 +141,14 @@ data.js                data sekolah contoh
 cp.json                rumusan CP 2025
 sw.js, manifest.webmanifest   mode offline dan pemasangan PWA
 cbt.js                 menu Bank Soal & CBT (sisi guru)
+presensi.js            menu Presensi kartu (harian, rekap, kartu murid, alat tap)
 cbt/docx-soal.js       pembaca soal Word (.docx) → HTML + MathML
 cbt/contoh-format-soal.docx   contoh format soal
 ujian/                 halaman ujian murid & halaman pengawas
 ortu/                  portal orang tua
 apps-script/           server sekolah: database induk + akun + CBT (Google Apps Script)
 docs/ROADMAP.md        peran pengguna, Android CBT, Guru Wali, Kanal Sekolah
+docs/PRESENSI-MIFARE.md   presensi kartu: hak, pemasangan, protokol alat
 ```
 
 ## Privasi

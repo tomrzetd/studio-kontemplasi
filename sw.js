@@ -1,7 +1,7 @@
 /* Service worker: aplikasi tetap bisa dibuka tanpa internet.
    Strategi "jaringan dulu": saat online selalu memuat versi terbaru dari server, dan memakai salinan tersimpan hanya saat offline. */
-const C = 'studio-kontemplasi-0.6.0';
-const FILES = ['./', 'index.html', 'app.js', 'akun.js', 'canvas.js', 'cbt.js', 'cbt/docx-soal.js', 'data.js', 'xlsx.js', 'engine.js', 'matrix.js', 'cp.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const C = 'studio-kontemplasi-0.7.0';
+const FILES = ['./', 'index.html', 'app.js', 'akun.js', 'canvas.js', 'cbt.js', 'presensi.js', 'cbt/docx-soal.js', 'data.js', 'xlsx.js', 'engine.js', 'matrix.js', 'cp.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => fetch(new Request(f, { cache: 'reload' })).then(r => r.ok && c.put(f, r)).catch(() => { })))).then(() => self.skipWaiting()));
 });

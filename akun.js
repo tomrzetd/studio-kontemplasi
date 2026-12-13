@@ -53,7 +53,7 @@ window.Akun = (() => {
   /* menu → peran yang boleh membuka (kosong = semua staf) */
   const HAK = { auto: ['wakakur'], guru: ['wakakur', 'kepsek'] };
   const boleh = k => !HAK[k] || peran(...HAK[k]);
-  const PL = { admin: 'Admin', kepsek: 'Kepala sekolah', wakakur: 'Wakakur', guru: 'Guru mapel', bk: 'Guru BK', walikelas: 'Wali kelas', guruwali: 'Guru wali' };
+  const PL = { admin: 'Admin', kepsek: 'Kepala sekolah', wakakur: 'Wakakur', guru: 'Guru mapel', bk: 'Guru BK', walikelas: 'Wali kelas', guruwali: 'Guru wali', kesiswaan: 'Kesiswaan', piket: 'Guru piket' };
 
   /* identitas Studio (jadwal, pengesahan) mengikuti akun yang masuk */
   let sudahCek = false;
@@ -167,7 +167,10 @@ window.Akun = (() => {
     if (p.peran.includes('kepsek')) h.push('melihat semua paket ujian & hasil, data guru');
     if (p.peran.includes('wakakur')) h.push('memeriksa & menerbitkan sumatif akhir, Auto Jadwal, data guru, semua hasil');
     if (p.peran.includes('guru')) h.push('membuat formatif/sumatif lingkup materi untuk mapel & kelas yang diampu, menyusun sumatif akhir bersama tim mapel');
-    if (p.peran.includes('walikelas')) h.push('melihat hasil semua mapel di kelas perwalian');
+    if (p.peran.includes('walikelas')) h.push('melihat hasil semua mapel di kelas perwalian; mengisi presensi (S/I/A) dan mendaftarkan kartu murid kelas perwalian');
+    if (p.peran.includes('kesiswaan')) h.push('presensi semua kelas, kartu murid, dan alat presensi');
+    if (p.peran.includes('piket')) h.push('melihat & mengisi presensi semua kelas');
+    if (p.peran.includes('guruwali')) h.push('melihat kehadiran murid dampingan');
     if (p.peran.includes('guruwali')) h.push('melihat hasil murid dampingan');
     h.push('mengawasi ujian'); return h.join('; ') + '.';
   }

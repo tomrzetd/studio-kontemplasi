@@ -32,6 +32,7 @@ Satu Google Spreadsheet menjadi **database induk sekolah** untuk semua fitur Stu
 | `AKUN` | nama pengguna, jenis (staf/ortu), ref, hash sandi/PIN, wajib ganti, aktif | menu Sekolah |
 | `PENGUMUMAN` | tanggal, judul, isi, **untuk** (`semua`, `guru`, `ortu`, `kelas:9A`, `tingkat:9`), oleh, aktif | admin/kepsek |
 | `PAKET` · `SOAL` · `SESI` · `JAWABAN` · `HASIL` · `LOG` | ujian CBT (lihat bawah) | otomatis |
+| `ALAT` · `KARTU` · `PRESENSI` · `TAP` | presensi kartu MIFARE: alat tap, sidik kartu ↔ siswa, presensi harian, log tap. [Rincian](../docs/PRESENSI-MIFARE.md) | alat + Studio |
 
 Sandi dan PIN disimpan sebagai *hash* bergaram, tidak pernah dalam bentuk asli (kecuali di sheet CETAK sementara).
 
@@ -43,9 +44,11 @@ Sandi dan PIN disimpan sebagai *hash* bergaram, tidak pernah dalam bentuk asli (
 | **Kepala sekolah** | akun | melihat semua paket dan hasil |
 | **Wakakur** | akun | memeriksa, menerbitkan, atau mengembalikan **sumatif akhir**; melihat semua paket & hasil |
 | **Guru mapel** | akun | membuat **formatif / sumatif lingkup materi** hanya untuk mapel & kelas yang diampu (tabel MENGAJAR); menyusun & **mengajukan sumatif akhir** untuk mapel di tingkat yang diampu; melihat hasil paketnya |
-| **Wali kelas** | akun (otomatis dari KELAS) | melihat hasil semua mapel di kelas perwaliannya |
+| **Wali kelas** | akun (otomatis dari KELAS) | melihat hasil semua mapel di kelas perwaliannya; presensi kelasnya (isi S/I/A/D, daftarkan kartu) |
 | **Guru wali** | akun (otomatis dari SISWA) | melihat hasil murid dampingannya |
-| **Guru BK** | akun (peran `bk`) | disiapkan untuk catatan BK (berikutnya) |
+| **Kesiswaan** | akun (peran `kesiswaan`) | presensi semua kelas, kartu murid, alat tap |
+| **Guru piket** | akun (peran `piket`) | melihat & mengisi presensi semua kelas |
+| **Guru BK** | akun (peran `bk`) | melihat presensi semua kelas; catatan BK (berikutnya) |
 | **Pengawas** | akun guru mana pun, atau kunci pengawas | token, murid terkunci, kode buka |
 | **Orang tua** | NISN anak + PIN 6 angka | portal orang tua: anak sendiri saja |
 | **Murid** | nomor peserta / NISN + token ujian | mengerjakan ujian |
@@ -99,4 +102,6 @@ Penilaian: PG/benar–salah penuh atau 0; PG kompleks sebagian = (benar − sala
 | data induk | `dataSekolah` (staf), `kirimDataSekolah` (admin) |
 | CBT guru/wakakur | `publikasi`, `daftarPaket`, `paketDetail`, `setujui` (`tolak: true` untuk mengembalikan), `aturPaket`, `hasil` |
 | pengawas | `monitor`, `tokenBaru` (akun staf atau kunci pengawas) |
-| orang tua | `ortu` |
+| orang tua | `ortu` (termasuk `kehadiran`) |
+| presensi | `presensi`, `kartuPresensi`, `alatPresensi` — lihat [PRESENSI-MIFARE.md](../docs/PRESENSI-MIFARE.md) |
+| alat tap | `POST …/exec/rest/v1/rpc/catat_tap` dan `…/lapor_alat` (bertanda tangan HMAC kunci alat) |

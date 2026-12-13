@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 13 Desember 2026
+- **Presensi kartu MIFARE** (server `apps-script/Code.gs` v0.7.0): alat tap ESP32 + RC522 mengirim tap bertanda tangan HMAC ke `…/exec/rest/v1/rpc/catat_tap`; sheet baru `ALAT`, `KARTU`, `PRESENSI`, `TAP`. UID kartu tidak disimpan (hanya sidik HMAC); kunci alat di Script Properties. Protokol: [docs/PRESENSI-MIFARE.md](docs/PRESENSI-MIFARE.md). Firmware alat tidak disertakan.
+- Menu Studio **Siswa → Presensi kartu**: harian (jam masuk/pulang, terlambat, pantau langsung), ubah Sakit/Izin/Alpa/Dispensasi dengan keterangan, tandai Alpa massal, rekap per rentang tanggal + unduh CSV, daftar kartu murid (tempel di alat / ketik UID / cabut), kelola alat tap (kunci sekali tampil, status tersambung, versi firmware, antrean).
+- Hak presensi mengikuti peran: wali kelas (kelasnya), kesiswaan & piket (semua kelas), kepsek/wakakur/BK (lihat), guru mapel (kelas yang diajar), guru wali (murid dampingan). Peran baru `kesiswaan` dan `piket`.
+- **Portal orang tua → Kehadiran**: status hari ini, persentase & rekap semester, riwayat harian.
+- Jam masuk/pulang diambil dari jadwal atau diatur di sheet SEKOLAH; agenda libur di kalender tidak dihitung.
+- Perbaikan: kolom jam di sheet JADWAL disimpan sebagai teks (sebelumnya "06.20" bisa berubah jadi angka 6,2).
+
 ## 0.6.0 — 13 Desember 2026
 - **Layar Masuk** menggantikan "Siapa yang memakai aplikasi ini?": login/logout akun sekolah; data sekolah otomatis disinkronkan saat masuk; identitas (jadwal, pengesahan) mengikuti akun.
 - Menu **Akun → Akun & server** (pindahan dari tab Server di Bank Soal & CBT): profil, peran & hak, ganti sandi, keluar, alamat server, sinkron data, tautan ujian/pengawas/portal orang tua.
