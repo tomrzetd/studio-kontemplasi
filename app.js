@@ -232,24 +232,27 @@ function dialog(title, html, actions = [], cls = '') {
   document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { ov.remove(); document.removeEventListener('keydown', k); } });
   document.body.appendChild(ov); return ov;
 }
-const NAV = [['Menu', [['beranda', 'Beranda'], ['kalender', 'Kalender & minggu efektif'], ['jadwal', 'Jadwal'], ['auto', 'Auto Jadwal', 'baru'], ['guru', 'Data Guru', 'baru']]], ['Perangkat ajar', [['cp', 'CP 2025'], ['prota', 'Prota & Promes'], ['kanvas', 'Kanvas RPM']]], ['Akun', [['data', 'Data & cadangan']]]];
+const NAV = [['Menu', [['beranda', 'Beranda'], ['kalender', 'Kalender & minggu efektif'], ['jadwal', 'Jadwal'], ['auto', 'Auto Jadwal', 'baru'], ['guru', 'Data Guru', 'baru']]], ['Perangkat ajar', [['cp', 'CP 2025'], ['prota', 'Prota & Promes'], ['kanvas', 'Kanvas RPM']]], ['Akun', [['akun', 'Akun & server'], ['data', 'Data & cadangan']]]];
 const initials = n => coreName(n).split(' ').map(w => w[0] || '').join('').toUpperCase().slice(0, 2) || 'G';
 function renderNav() {
   const cur = (location.hash || '#beranda').slice(1);
-  $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="grp">${g}</div><div class="nav">${items.map(([k, l, n]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(I[k])}${l}${n ? `<span class="new">${n}</span>` : ''}</a>`).join('')}</div>`).join('');
-  const g = GURU[S.guru];
-  const who = g ? `<div class="av">${initials(g.nama)}</div><div><b>${esc(g.nama)}</b><span>${esc(g.ajar.map(a => MAP[a.mapel].singkat).join(', ') || g.tugas || 'Guru')}</span></div>` : '';
+  const ok = k => !window.Akun || !Akun.state || (Akun.masuk() && Akun.boleh(k));
+  $('#nav').innerHTML = NAV.map(([g, items]) => [g, items.filter(([k]) => ok(k))]).filter(([, items]) => items.length).map(([g, items]) => `<div class="grp">${g}</div><div class="nav">${items.map(([k, l, n]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${ic(I[k])}${l}${n ? `<span class="new">${n}</span>` : ''}</a>`).join('')}</div>`).join('');
+  const g = GURU[S.guru], ak = window.Akun && Akun.state && !Akun.demo() ? Akun.siapa() : null;
+  const who = ak ? `<div class="av">${esc(ak.inisial)}</div><div><b>${esc(ak.nama)}</b><span>${esc(ak.sub)}</span></div>`
+    : window.Akun && Akun.state && !Akun.demo() ? `<div class="av">?</div><div><b>Belum masuk</b><span>Masuk dengan akun</span></div>`
+    : g ? `<div class="av">${initials(g.nama)}</div><div><b>${esc(g.nama)}</b><span>${esc(g.ajar.map(a => MAP[a.mapel].singkat).join(', ') || g.tugas || 'Guru')}${window.Akun ? ' · demo' : ''}</span></div>` : '';
   $('#me').innerHTML = who; $('#uchip').innerHTML = who;
 }
 function pickGuru() {
-  const ov = dialog('Siapa yang memakai aplikasi ini?', `<p class="sm">Pilihan ini menentukan jadwal, kelas, dan nama di lembar pengesahan. Data tersimpan hanya di browser ini.</p><input id="qg" placeholder="Cari nama atau kode" style="width:100%;margin-bottom:8px"><div class="pick" id="pg"></div>`);
+  const ov = dialog(window.Akun ? 'Mode demo: pilih guru contoh' : 'Siapa yang memakai aplikasi ini?', `<p class="sm">${window.Akun ? 'Mode demo memakai data contoh fiktif tanpa server. Untuk memakai akun sekolah, buka menu <b>Akun & server</b> → Keluar dari demo.' : 'Pilihan ini menentukan jadwal, kelas, dan nama di lembar pengesahan. Data tersimpan hanya di browser ini.'}</p><input id="qg" placeholder="Cari nama atau kode" style="width:100%;margin-bottom:8px"><div class="pick" id="pg"></div>`);
   const draw = q => { $('#pg', ov).innerHTML = S.gl.filter(g => !q || (g.nama + ' ' + g.kode).toLowerCase().includes(q.toLowerCase())).map(g => `<button data-k="${g.kode}" class="${g.kode === S.guru ? 'on' : ''}"><b>${g.kode}. ${esc(g.nama)}</b><br><span class="sm">${esc(g.ajar.map(a => MAP[a.mapel].singkat + ' ' + kelasRange(a.kelas)).join(' · ') || g.tugas || '—')}</span></button>`).join(''); };
   draw(''); $('#qg', ov).oninput = e => draw(e.target.value); setTimeout(() => $('#qg', ov).focus(), 50);
   $('#pg', ov).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.guru = +b.dataset.k; save(); ov.remove(); route(); };
 }
 function palette() {
   const items = [
-    ...NAV.flatMap(([, it]) => it.map(([k, l]) => ({ t: l, s: 'Halaman', go: () => location.hash = '#' + k }))),
+    ...NAV.flatMap(([, it]) => it.filter(([k]) => !window.Akun || Akun.boleh(k)).map(([k, l]) => ({ t: l, s: 'Halaman', go: () => location.hash = '#' + k }))),
     ...S.gl.map(g => ({ t: g.nama, s: `Jadwal guru · kode ${g.kode}`, go: () => { jMode = 'guru'; jGuru = g.kode; location.hash = '#jadwal'; route(); } })),
     ...D.kelas.map(k => ({ t: `Kelas ${k}`, s: 'Jadwal kelas', go: () => { jMode = 'kelas'; jKelas = k; location.hash = '#jadwal'; route(); } })),
     ...D.mapel.filter(m => m.cp).map(m => ({ t: `CP ${m.nama}`, s: 'Capaian pembelajaran', go: () => { cpF.m = m.cp; location.hash = '#cp'; route(); } }))
@@ -662,10 +665,16 @@ const VIEWS = { beranda: [vBeranda], kalender: [vKalender, bindKalender], jadwal
 function closeDrawer() { $('#side').classList.remove('open'); $('#scrim').classList.remove('open'); }
 function route() {
   applyTheme();
+  const main = $('#main'); main.onclick = null;
+  if (window.Akun) {
+    if (!Akun.state) { Akun.ready().then(route); return; }
+    if (!Akun.masuk()) { renderNav(); closeDrawer(); Akun.layarMasuk(); return; }
+    if (!Akun.demo()) { Akun.terapkanIdentitas(); if (!S.guru || !GURU[S.guru]) { const op = S.gl.find(g => /operator/i.test(g.tugas || '')) || S.gl[0]; if (op) S.guru = op.kode; } }
+  }
   if (!S.guru || !GURU[S.guru]) { S.guru = null; renderNav(); pickGuru(); return; }
   renderNav(); closeDrawer();
   const k = (location.hash || '#beranda').slice(1);
-  const main = $('#main'); main.onclick = null;
+  if (window.Akun && !Akun.boleh(k)) { main.innerHTML = `<div class="page"><div class="card" style="max-width:520px"><h2>Tidak ada akses</h2><p>Halaman ini khusus untuk peran tertentu (mis. wakakur atau admin). Hubungi admin sekolah bila Anda perlu akses.</p><a class="btn sm2" href="#beranda">Kembali ke beranda</a></div></div>`; return; }
   if (k === 'kanvas' && window.Kanvas) { Kanvas.mount(main); return; }
   const v = VIEWS[k] || VIEWS.beranda;
   main.innerHTML = v[0](); if (v[1]) v[1]();
@@ -673,7 +682,7 @@ function route() {
 window.addEventListener('hashchange', () => { route(); $('#main').scrollTop = 0; });
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
 
-window.App = { D, S: () => S, save, route, I, NAV, VIEWS, Store, download, esc, P, iso, addD, tgl, tglP, todayISO, BLN, HR, MAP, get GURU() { return GURU; }, ROMAWI, grade, ajarGuru, meetings, semOf, loadCP, CP: () => CP, exportDoc, kop, sahHTML, dialog, toast, copy, effWeeks, evOn, kbmDay, short, kelasRange, keyOf, cell, kbmSlots, setCellKey, fillRest, clearAll, exportJadwalXlsx, icon: k => ic(I[k]) };
+window.App = { D, S: () => S, save, route, I, NAV, VIEWS, Store, download, rebuild, initials, esc, P, iso, addD, tgl, tglP, todayISO, BLN, HR, MAP, get GURU() { return GURU; }, ROMAWI, grade, ajarGuru, meetings, semOf, loadCP, CP: () => CP, exportDoc, kop, sahHTML, dialog, toast, copy, effWeeks, evOn, kbmDay, short, kelasRange, keyOf, cell, kbmSlots, setCellKey, fillRest, clearAll, exportJadwalXlsx, icon: k => ic(I[k]) };
 
 (async () => {
   await Store.open();
@@ -686,7 +695,8 @@ window.App = { D, S: () => S, save, route, I, NAV, VIEWS, Store, download, esc, 
   $('#scrim').onclick = closeDrawer;
   $('#search').onclick = palette;
   $('#theme').onclick = () => { const dark = S.theme ? S.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; S.theme = dark ? 'light' : 'dark'; applyTheme(); save(); };
-  $('#me').onclick = pickGuru; $('#uchip').onclick = pickGuru;
+  const whoClick = () => { if (window.Akun && Akun.state && !Akun.demo()) { location.hash = '#akun'; route(); } else pickGuru(); };
+  $('#me').onclick = whoClick; $('#uchip').onclick = whoClick;
   route();
   loadCP();
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !window.ONEFILE) { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }

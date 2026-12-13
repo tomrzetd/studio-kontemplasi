@@ -8,7 +8,7 @@ Satu Google Spreadsheet menjadi **database induk sekolah** untuk semua fitur Stu
 2. **Extensions → Apps Script**. Hapus isi `Code.gs`, tempel seluruh isi [`Code.gs`](Code.gs), simpan. (Opsional: samakan `appsscript.json`.)
 3. Muat ulang spreadsheet → menu **Sekolah → 1. Siapkan / perbarui sistem** → beri izin.
 4. **Deploy → New deployment → Web app** — *Execute as*: **Me**, *Who has access*: **Anyone**. Salin URL `/exec` (bukan yang memuat `/a/nama-domain/`).
-5. Di Studio (admin), **Bank Soal & CBT → ③ Server & akun**: isi URL, buka *Admin tanpa akun*, isi **kunci admin** (menu **Sekolah → 2**), lalu **Kirim data Studio ke database**. Tabel GURU, MAPEL, KELAS, MENGAJAR, JADWAL, KALENDER terisi.
+5. Buka Studio. Di layar **Masuk**, buka *Admin pemasangan*, isi alamat server dan **kunci admin** (menu **Sekolah → 2**), lalu di menu **Akun & server** tekan **Kirim data Studio ke database**. Tabel GURU, MAPEL, KELAS, MENGAJAR, JADWAL, KALENDER terisi.
 6. Lengkapi di spreadsheet:
    - **GURU.Peran**: `admin`, `kepsek`, `wakakur`, `guru`, `bk` (boleh lebih dari satu, pisahkan koma). Terisi otomatis dari tugas tambahan, periksa lagi.
    - **KELAS.Wali kelas** dan **SISWA.Guru wali** (kode guru). Untuk awal bisa pakai menu **Isi otomatis wali kelas & guru wali**, lalu sesuaikan dengan SK.

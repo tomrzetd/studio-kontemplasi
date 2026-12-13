@@ -89,12 +89,17 @@ Akun dan peran memakai database induk yang sudah ada (orang tua masuk dengan NIS
 ## Memakai server sekolah & CBT
 
 1. Pasang server sekali: ikuti [apps-script/README.md](apps-script/README.md) (Spreadsheet baru → tempel `Code.gs` → menu **Sekolah → Siapkan** → Deploy web app → admin kirim data Studio → buat akun guru & PIN orang tua).
-2. Guru: **Bank Soal & CBT → ③ Server & akun** → isi URL → masuk dengan akunnya → **Ambil data dari database**.
+2. Guru membuka Studio → layar **Masuk** → nama pengguna + sandi dari admin. Data sekolah (guru, jadwal, kalender) terambil otomatis; menu yang tampil sesuai perannya.
 3. **Impor dari Word** → periksa → simpan ke bank → pilih soal → **Buat paket** (pilih jenis, elemen CP, TP) → **Terbitkan** (formatif) atau **Ajukan ke wakakur** (sumatif akhir).
 4. Bagikan tautan ujian ke murid, tautan pengawas ke guru pengawas, dan tautan portal ke orang tua.
 5. Setelah ujian: nilai uraian di sheet `HASIL`, lalu **Sekolah → CBT: analisis butir**.
 
 > Bank soal tersimpan di perangkat guru. Gunakan tombol **Ekspor bank** untuk cadangan atau berbagi ke rekan.
+
+## Masuk & mode demo
+
+- **Dengan server sekolah**: Studio dibuka dengan layar **Masuk**. Alamat server cukup diisi sekali (atau bagikan tautan `…/studio-kontemplasi/?s=<ID deployment>`). Menu menyesuaikan peran: *Auto Jadwal* untuk wakakur/admin, *Data Guru* untuk wakakur/kepsek/admin, dan seterusnya. Akun, server, sinkron data, dan tautan berbagi ada di menu **Akun → Akun & server**.
+- **Mode demo** (tanpa server): di layar Masuk pilih *Buka mode demo* untuk mencoba semua fitur dengan data contoh fiktif.
 
 ## Menjalankan
 

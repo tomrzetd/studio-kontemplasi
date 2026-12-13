@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 13 Desember 2026
+- **Layar Masuk** menggantikan "Siapa yang memakai aplikasi ini?": login/logout akun sekolah; data sekolah otomatis disinkronkan saat masuk; identitas (jadwal, pengesahan) mengikuti akun.
+- Menu **Akun → Akun & server** (pindahan dari tab Server di Bank Soal & CBT): profil, peran & hak, ganti sandi, keluar, alamat server, sinkron data, tautan ujian/pengawas/portal orang tua.
+- **Menu sesuai peran**: Auto Jadwal (wakakur/admin), Data Guru (wakakur/kepsek/admin); halaman tanpa hak menampilkan "Tidak ada akses".
+- Bank soal & paket tersimpan **per akun** di perangkat (perangkat bersama tidak saling tercampur).
+- **Mode demo** tanpa server untuk mencoba repo publik.
+
 ## 0.5.1 — 13 Desember 2026
 - Service worker "jaringan dulu": versi baru langsung tampil setelah push, salinan tersimpan dipakai hanya saat offline. Cache halaman ujian tidak lagi ikut terhapus.
 
