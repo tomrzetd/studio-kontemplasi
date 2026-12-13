@@ -1,6 +1,6 @@
 # Studio Kontemplasi Guru
 
-Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025, Prota–Promes, dan **Kanvas RPM** untuk menyusun Rencana Pembelajaran Mendalam. Ke depan akan dilengkapi bank soal & ujian CBT, buku kerja Guru Wali, dan kanal komunikasi sekolah.
+Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025, Prota–Promes, dan **Kanvas RPM** untuk menyusun Rencana Pembelajaran Mendalam. Dilengkapi **bank soal & ujian CBT** (impor soal dari Word, server Google Sheets, deteksi pindah aplikasi). Berikutnya: aplikasi Android CBT, buku kerja Guru Wali, dan kanal komunikasi sekolah.
 
 - Aplikasi web progresif (PWA), bisa dipasang di HP/laptop dan berjalan **tanpa internet**.
 - **Tanpa server** untuk fitur inti: data tersimpan di browser perangkat masing-masing.
@@ -11,6 +11,8 @@ Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025
 ## Fitur
 
 Tanda: ✅ sudah ada · 🛠️ sedang dirancang (lihat [docs/ROADMAP.md](docs/ROADMAP.md))
+
+Peran pengguna (admin sekolah, kepala sekolah, guru mapel, guru wali, guru BK, pengawas, orang tua, murid) dijelaskan di [ROADMAP → Peran pengguna](docs/ROADMAP.md#peran-pengguna).
 
 ### ✅ Perencanaan pembelajaran
 
@@ -26,17 +28,24 @@ Tanda: ✅ sudah ada · 🛠️ sedang dirancang (lihat [docs/ROADMAP.md](docs/R
 | Kanvas RPM | Editor node RPM pembelajaran mendalam (memahami → mengaplikasi → merefleksi), ekspor Word `.doc` |
 | Data & cadangan | Ekspor/impor seluruh data ke satu berkas cadangan |
 
-### 🛠️ Bank soal & ujian CBT
+### ✅ Bank soal & ujian CBT
 
 | Fitur | Keterangan |
 |---|---|
-| Impor soal dari Word | Baca `.docx` di browser: teks, **gambar**, **persamaan (Equation Editor)**, tabel; layar review sebelum disimpan |
-| Bank soal | Butir terhubung ke mapel, kelas, bab/TP, level kognitif |
-| Paket ujian & token | Acak soal/pilihan, durasi, **token sesi** yang berganti berkala |
-| Database Google Sheets | Paket, soal, jawaban, dan log disimpan di Spreadsheet sekolah lewat **Apps Script** |
-| Halaman ujian (web) | Offline-first, jawaban dikirim berkala, deteksi pindah tab/keluar layar penuh → ujian terkunci sampai pengawas memasukkan token |
-| **Aplikasi Android CBT** | Mode ujian terkunci: *screen pinning*/kiosk, blokir tangkapan layar, tolak layar terbagi & aplikasi melayang, laporan pelanggaran ke pengawas |
-| Koreksi & analisis butir | Skor otomatis PG, rubrik uraian, tingkat kesukaran & daya beda |
+| Impor soal dari Word | Baca `.docx` langsung di browser: teks berformat, **gambar**, **persamaan Equation Editor** (tampil sebagai MathML), tabel, penomoran manual atau otomatis; layar review sebelum disimpan. [Contoh format](cbt/contoh-format-soal.docx) |
+| Jenis soal | Pilihan ganda, PG kompleks, benar–salah, isian singkat, uraian; skor dan pembahasan per soal |
+| Bank soal | Tersimpan di perangkat guru, saring per mapel/kelas/bab, ubah soal, ekspor/impor JSON |
+| Paket ujian | Pilih soal, kelas peserta, durasi, jadwal buka–tutup, acak soal & pilihan, batas pelanggaran, pratinjau sebagai murid |
+| Server Google Sheets | [`apps-script/Code.gs`](apps-script/Code.gs): paket, peserta, sesi, jawaban, hasil, log di Spreadsheet sekolah |
+| Token sesi | 6 karakter, berganti otomatis tiap 15 menit; token lama masih diterima 5 menit |
+| Halaman ujian murid | [`ujian/`](ujian/): satu soal per layar, navigasi nomor, ragu-ragu, ukuran huruf, timer, simpan otomatis & tetap jalan saat sinyal putus |
+| Anti-nyontek (web) | Deteksi pindah aplikasi/tab, keluar layar penuh, layar dibagi, masuk dari HP lain → ujian **terkunci** sampai pengawas memberi kode buka; melewati batas → dikumpulkan otomatis |
+| Halaman pengawas | [`ujian/pengawas.html`](ujian/pengawas.html): token aktif, murid terkunci + kode buka, progres, sinyal hilang |
+| Koreksi & analisis | Skor otomatis, skor uraian diisi guru, analisis butir (tingkat kesukaran, daya beda, sebaran jawaban) |
+
+### 🛠️ Aplikasi Android CBT
+
+Penguncian penuh di Android (*screen pinning*, blokir tangkapan layar, tolak aplikasi melayang). Halaman ujian sudah menyediakan jembatan `window.CBTNative` / `window.CBT_native` untuk aplikasi ini. Lihat [ROADMAP](docs/ROADMAP.md#aplikasi-android-cbt).
 
 ### 🛠️ Guru Wali
 
@@ -62,6 +71,16 @@ Komunikasi komunitas sekolah dengan pola seperti **PILAR Pulse** (Supabase, opt-
 | Pengumuman sekolah | Kepala sekolah/operator ke semua |
 
 Orang tua bergabung lewat **kode undangan** dari guru wali. Tidak ada daftar publik, dan admin sekolah bisa memoderasi.
+
+## Memakai CBT
+
+1. Pasang server sekali: ikuti [apps-script/README.md](apps-script/README.md) (Spreadsheet baru → tempel `Code.gs` → Siapkan sistem → Deploy web app).
+2. Di Studio, menu **Bank Soal & CBT → Server**: isi URL `/exec` dan kunci admin.
+3. **Impor dari Word** → periksa → simpan ke bank → pilih soal → **Buat paket** → **Terbitkan**.
+4. Bagikan tautan ujian ke murid dan tautan pengawas ke guru pengawas.
+5. Setelah ujian: nilai uraian di sheet `HASIL`, lalu **CBT → Analisis butir**.
+
+> Bank soal tersimpan di perangkat guru. Gunakan tombol **Ekspor bank** untuk cadangan atau berbagi ke rekan.
 
 ## Menjalankan
 
@@ -98,13 +117,18 @@ xlsx.js                baca/tulis .xlsx sederhana (tanpa pustaka luar)
 data.js                data sekolah contoh
 cp.json                rumusan CP 2025
 sw.js, manifest.webmanifest   mode offline dan pemasangan PWA
-docs/ROADMAP.md        rancangan CBT, Android, Guru Wali, Kanal Sekolah
+cbt.js                 menu Bank Soal & CBT (sisi guru)
+cbt/docx-soal.js       pembaca soal Word (.docx) → HTML + MathML
+cbt/contoh-format-soal.docx   contoh format soal
+ujian/                 halaman ujian murid & halaman pengawas
+apps-script/           server CBT (Google Apps Script) + panduan pasang
+docs/ROADMAP.md        peran pengguna, Android CBT, Guru Wali, Kanal Sekolah
 ```
 
 ## Privasi
 
 - Fitur inti tidak mengirim data ke mana pun.
-- Repo ini tidak berisi data murid, NIP, atau nama guru asli.
+- Repo ini tidak berisi data murid, NIP, atau nama guru asli. Daftar peserta contoh di `Code.gs` sepenuhnya fiktif.
 - Fitur yang butuh server (CBT, Kanal Sekolah) memakai Spreadsheet/proyek Supabase **milik sekolah sendiri**. Kunci rahasia tidak pernah ditaruh di berkas yang dibuka browser.
 
 ## Dukung pengembang

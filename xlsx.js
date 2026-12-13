@@ -20,7 +20,7 @@ window.XL = (() => {
       files[name] = { method, data: b.subarray(ds, ds + csize) };
       p += 46 + nl + xl + cl;
     }
-    return { async text(name) { const f = files[name]; if (!f) return null; return td.decode(f.method === 8 ? await inflate(f.data) : f.data); }, names: Object.keys(files) };
+    return { async text(name) { const f = files[name]; if (!f) return null; return td.decode(f.method === 8 ? await inflate(f.data) : f.data); }, async bytes(name) { const f = files[name]; if (!f) return null; return f.method === 8 ? await inflate(f.data) : f.data.slice(); }, names: Object.keys(files) };
   }
   const xml = s => new DOMParser().parseFromString(s, 'application/xml');
   const colIdx = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
@@ -108,5 +108,5 @@ window.XL = (() => {
     return zip(E);
   }
   const fromObjects = (arr, cols) => { cols = cols || [...new Set(arr.flatMap(o => Object.keys(o)))]; return [cols, ...arr.map(o => cols.map(c => o[c] ?? ''))]; };
-  return { readFile, readXlsx, parseCSV, toObjects, writeXlsx, fromObjects };
+  return { readFile, readXlsx, parseCSV, toObjects, writeXlsx, fromObjects, unzip };
 })();

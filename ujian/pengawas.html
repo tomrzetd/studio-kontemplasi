@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f3d8f">
+<meta name="robots" content="noindex">
+<title>Pengawas · Studio Kontemplasi CBT</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="cbt.css">
+</head>
+<body>
+<main id="app"><div class="wrap"><p class="mute">Memuat…</p></div></main>
+<script>
+/* Halaman pengawas: token aktif, murid terkunci beserta kode buka, progres. Lisensi MIT. */
+(() => {
+  const $ = (s, el = document) => el.querySelector(s), app = $('#app');
+  const Q = new URLSearchParams(location.search);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LS = { get: k => { try { return JSON.parse(localStorage.getItem('cbtp:' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('cbtp:' + k, JSON.stringify(v)), del: k => localStorage.removeItem('cbtp:' + k) };
+  let API = Q.get('api') || (Q.get('s') ? `https://script.google.com/macros/s/${Q.get('s')}/exec` : LS.get('api'));
+  let KEY = LS.get('key'), data = null, filt = { kelas: '', q: '', st: '' }, timer = 0, lockedBefore = new Set();
+  async function api(b) {
+    try { const r = await fetch(API, { method: 'POST', body: JSON.stringify(b), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); return await r.json(); }
+    catch (e) { return { ok: false, offline: true, pesan: 'Tidak tersambung ke server.' }; }
+  }
+  function login(msg) {
+    app.innerHTML = `<div class="wrap" style="max-width:460px"><div class="brand"><div class="lg">CBT</div><div><b>Halaman pengawas</b><span class="mute sm">Token, murid terkunci, dan kode buka</span></div></div>
+      <div class="card">${msg ? `<div class="err">${esc(msg)}</div>` : ''}<form id="f">
+      ${!API ? '<div class="fld"><label for="ap">Alamat server ujian</label><input class="inp" id="ap" placeholder="https://script.google.com/macros/s/…/exec" required></div>' : ''}
+      <div class="fld"><label for="k">Kunci pengawas</label><input class="inp" id="k" type="password" required autocomplete="current-password"></div>
+      <button class="btn pri full">Masuk</button></form><p class="sm mute">Kunci pengawas ada di spreadsheet ujian: menu CBT → Tampilkan kunci.</p></div></div>`;
+    $('#f').onsubmit = async e => { e.preventDefault(); if (!API) { API = $('#ap').value.trim(); LS.set('api', API); } KEY = $('#k').value.trim(); const r = await api({ aksi: 'monitor', kunci: KEY }); if (!r.ok) return login(r.pesan); LS.set('key', KEY); data = r; draw(); loop(); };
+  }
+  const ago = t => { if (!t) return '—'; const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + ' dtk lalu' : s < 3600 ? Math.round(s / 60) + ' mnt lalu' : Math.round(s / 3600) + ' jam lalu'; };
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  function draw() {
+    const d = data, rot = d.rotasiMenit;
+    const kelasAll = [...new Set(d.sesi.map(s => s.kelas))].sort();
+    let rows = d.sesi.filter(s => (!filt.kelas || s.kelas === filt.kelas) && (!filt.st || s.status === filt.st) && (!filt.q || (s.nama + ' ' + s.id).toLowerCase().includes(filt.q.toLowerCase())));
+    const ord = { TERKUNCI: 0, AKTIF: 1, SELESAI: 2 }; rows.sort((a, b) => ord[a.status] - ord[b.status] || a.kelas.localeCompare(b.kelas) || a.nama.localeCompare(b.nama));
+    const c = st => d.sesi.filter(s => s.status === st && (!filt.kelas || s.kelas === filt.kelas)).length;
+    app.innerHTML = `<div class="wrap" style="max-width:1100px">
+      <div class="pg-top"><div class="brand" style="margin:0;flex:1"><div class="lg">CBT</div><div><b>Pengawas ujian</b><span class="mute sm">Diperbarui ${new Date(d.waktu).toLocaleTimeString('id-ID')} · otomatis tiap 10 detik</span></div></div>
+      <button class="btn" id="rf">Muat ulang</button><button class="btn ghost" id="lo">Keluar</button></div>
+      ${d.paket.length ? `<div class="tokens">${d.paket.map(p => { const next = p.tokenGanti ? Math.max(0, Math.round((new Date(p.tokenGanti).getTime() + rot * 60000 - Date.now()) / 1000)) : 0; return `<div class="card"><span class="chip">${esc(p.mapel || '')}</span> <span class="chip mute">${esc(p.kelas.join(', '))}</span><div style="font-weight:700;margin-top:6px">${esc(p.judul)}</div><div class="tk">${esc(p.token)}</div><div class="sm mute">Token berganti ±${mmss(next)} lagi · ditutup ${p.ditutup ? new Date(p.ditutup).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</div><button class="btn" data-tk="${esc(p.id)}" style="margin-top:8px;min-height:38px">Ganti token sekarang</button></div>`; }).join('')}</div>` : '<div class="card" style="margin-bottom:14px">Belum ada paket ujian yang sedang dibuka.</div>'}
+      <div class="stats"><div class="card"><span class="mute sm">Terkunci</span><b style="color:var(--bad)">${c('TERKUNCI')}</b></div><div class="card"><span class="mute sm">Mengerjakan</span><b style="color:var(--ok)">${c('AKTIF')}</b></div><div class="card"><span class="mute sm">Selesai</span><b>${c('SELESAI')}</b></div></div>
+      <div class="filters"><select class="inp" id="fk" style="flex:0 0 auto"><option value="">Semua kelas</option>${kelasAll.map(k => `<option ${k === filt.kelas ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
+      <select class="inp" id="fs" style="flex:0 0 auto"><option value="">Semua status</option>${['TERKUNCI', 'AKTIF', 'SELESAI'].map(s => `<option ${s === filt.st ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <input class="inp" id="fq" placeholder="Cari nama / nomor" value="${esc(filt.q)}"></div>
+      <div class="list">${rows.map(s => { const stale = s.status === 'AKTIF' && s.terakhir && Date.now() - new Date(s.terakhir) > 150000; return `<div class="row ${s.status === 'TERKUNCI' ? 'lk' : ''}">
+        <div class="nm"><b>${esc(s.nama)}</b><span class="sm mute">${esc(s.id)} · ${esc(s.kelas)} · ${s.terjawab}/${s.jumlah} terjawab · aktif ${ago(s.terakhir)}${s.status !== 'SELESAI' ? ' · sisa ' + mmss(s.sisa) : ''}</span>
+        <div class="prog" style="margin:6px 0;max-width:280px"><i style="width:${s.jumlah ? Math.round(s.terjawab / s.jumlah * 100) : 0}%"></i></div>
+        <span class="chip ${s.status === 'TERKUNCI' ? 'bad' : s.status === 'AKTIF' ? 'ok' : 'mute'}">${s.status}</span>${s.pelanggaran ? ` <span class="chip warn">${s.pelanggaran} pelanggaran</span>` : ''}${stale ? ' <span class="chip warn">tidak ada sinyal</span>' : ''}
+        ${s.alasan ? `<div class="sm" style="margin-top:4px">${esc(s.alasan)}</div>` : ''}</div>
+        <div>${s.status === 'TERKUNCI' ? `<div class="sm mute" style="text-align:right">Kode buka</div><div class="kode">${esc(s.kode)}</div>` : ''}</div></div>`; }).join('') || '<p class="mute">Belum ada murid.</p>'}</div></div>`;
+    $('#rf').onclick = refresh; $('#lo').onclick = () => { LS.del('key'); KEY = null; clearTimeout(timer); login(); };
+    $('#fk').onchange = e => { filt.kelas = e.target.value; draw(); }; $('#fs').onchange = e => { filt.st = e.target.value; draw(); };
+    $('#fq').oninput = e => { filt.q = e.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const q = $('#fq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
+    app.querySelectorAll('[data-tk]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await api({ aksi: 'tokenBaru', kunci: KEY, id: b.dataset.tk }); if (!r.ok) alert(r.pesan); refresh(); });
+  }
+  async function refresh() {
+    const r = await api({ aksi: 'monitor', kunci: KEY });
+    if (r.ok) {
+      const now = new Set(r.sesi.filter(s => s.status === 'TERKUNCI').map(s => s.id));
+      if ([...now].some(id => !lockedBefore.has(id))) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } }
+      lockedBefore = now; data = r; draw();
+    } else if (!r.offline) login(r.pesan);
+  }
+  function loop() { clearTimeout(timer); timer = setTimeout(async () => { if (document.visibilityState === 'visible') await refresh(); loop(); }, 10000); }
+  if (API && KEY) api({ aksi: 'monitor', kunci: KEY }).then(r => { if (r.ok) { data = r; lockedBefore = new Set(r.sesi.filter(s => s.status === 'TERKUNCI').map(s => s.id)); draw(); loop(); } else login(r.pesan); });
+  else login();
+})();
+</script>
+</body>
+</html>

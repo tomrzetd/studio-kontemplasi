@@ -1,6 +1,6 @@
 /* Service worker: simpan semua berkas aplikasi agar bisa dibuka tanpa internet */
-const C = 'studio-kontemplasi-0.3.2';
-const FILES = ['./', 'index.html', 'app.js', 'canvas.js', 'data.js', 'xlsx.js', 'engine.js', 'matrix.js', 'cp.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const C = 'studio-kontemplasi-0.4.0';
+const FILES = ['./', 'index.html', 'app.js', 'canvas.js', 'cbt.js', 'cbt/docx-soal.js', 'data.js', 'xlsx.js', 'engine.js', 'matrix.js', 'cp.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

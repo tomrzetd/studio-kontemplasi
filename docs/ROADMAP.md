@@ -1,101 +1,41 @@
 # Roadmap
 
-Status: **draf untuk dibahas**. Belum ada kode untuk bagian-bagian di bawah ini.
-
-1. [Bank soal & ujian CBT (web)](#bank-soal--ujian-cbt)
-2. [Aplikasi Android CBT](#aplikasi-android-cbt)
-3. [Guru Wali](#guru-wali)
+1. [Peran pengguna](#peran-pengguna)
+2. [Bank soal & ujian CBT (web)](#bank-soal--ujian-cbt-web) — ✅ v0.4.0
+3. [Aplikasi Android CBT](#aplikasi-android-cbt) — berikutnya
 4. [Kanal Sekolah](#kanal-sekolah)
-5. [Urutan pengerjaan](#urutan-pengerjaan-keseluruhan)
+5. [Guru Wali](#guru-wali)
+6. [Urutan pengerjaan](#urutan-pengerjaan-keseluruhan)
 
-## Bank soal & ujian CBT
+## Peran pengguna
 
-### Gambaran alur
+Satu orang bisa memegang lebih dari satu peran (misalnya guru mapel sekaligus guru wali dan pengawas).
 
-```
- Word (.docx) soal ──► [1] Impor & deteksi ──► [2] Bank soal (review guru)
-                                                   │
-                                                   ▼
-                                         [3] Paket ujian + token
-                                                   │  publish
-                                                   ▼
-              Google Spreadsheet ◄──── [4] Apps Script (Web App API)
-                   ▲                               │
-                   │ jawaban, log pelanggaran      ▼
-                   └──────────────── [5] Halaman ujian murid (CBT)
-                                                   │
-                                                   ▼
-                                         [6] Koreksi & analisis butir
-```
+| Peran | Siapa | Yang bisa dilakukan | Yang tidak bisa |
+|---|---|---|---|
+| **Admin sekolah** | operator / tim TIK | kelola data guru, murid, kelas; pasang server CBT & Kanal; atur akun dan peran; moderasi kanal | membaca catatan konseling BK |
+| **Kepala sekolah** | kepala sekolah | lihat rekap semua kelas (hasil ujian, laporan guru wali, keaktifan kanal); kirim pengumuman sekolah | mengubah nilai dan soal |
+| **Wakasek kurikulum** *(opsional)* | wakasek | jadwal ujian sekolah, bank soal bersama, menyetujui paket ujian bersama | — |
+| **Guru mapel** | semua guru | bank soal & paket mapelnya, nilai uraian, analisis butir; kanal kelas yang diajar; pesan ke orang tua murid yang diajar | melihat nilai mapel lain |
+| **Guru wali** | guru mapel yang ditugasi | semua hak guru mapel + murid dampingan: catatan pendampingan, pantauan nilai semua mapel murid dampingan, rujukan ke BK, laporan semester, kanal orang tua murid dampingan | membaca catatan konseling BK |
+| **Guru BK** | guru BK | menerima rujukan, catatan konseling (paling rahasia, hanya BK), pesan ke orang tua | — |
+| **Wali kelas** | guru yang ditugasi | kanal kelas, rekap administrasi kelas | — |
+| **Pengawas ujian** | guru yang bertugas (sementara) | lihat token, murid terkunci, kode buka (memakai kunci pengawas) | melihat soal dan kunci jawaban |
+| **Orang tua / wali murid** | orang tua | kanal kelas anaknya, pesan ke guru wali / guru mapel anaknya, pengumuman sekolah, (opsional) nilai anaknya sendiri | melihat data murid lain atau daftar orang tua lain |
+| **Murid** | murid | mengerjakan ujian dengan nomor peserta + token | — |
 
-### 1. Impor soal dari Word (.docx)
+**Tahap saat ini (CBT v0.4.0)**: peran memakai kunci sederhana: *kunci admin* (guru/operator di Studio), *kunci pengawas*, dan *nomor peserta + token* untuk murid.
+**Tahap Kanal Sekolah**: semua peran di atas memakai akun sungguhan (Supabase Auth), dan hak akses ditulis sebagai aturan di database (Row Level Security), seperti PILAR Pulse.
 
-Dikerjakan di browser, tanpa server.
-- `.docx` adalah ZIP berisi XML. Buka dengan pembaca ZIP (bisa ditulis sendiri seperti `xlsx.js`), baca `word/document.xml`.
-- **Format penulisan soal** yang disepakati, misalnya:
-  ```
-  1. Teks soal ...
-  A. pilihan
-  B. pilihan
-  C. pilihan
-  D. pilihan
-  Kunci: B
-  ```
-  Juga dikenali: pilihan ganda kompleks (`Kunci: A, C`), benar–salah, isian singkat, uraian.
-- **Gambar**: elemen `<w:drawing>` → id relasi → `word/_rels/document.xml.rels` → berkas di `word/media/`. Disimpan sebagai data URL atau diunggah ke Drive.
-- **Persamaan (Equation Editor)**: Word menyimpan sebagai OMML (`<m:oMath>`). Diubah ke MathML/LaTeX, lalu ditampilkan dengan MathJax/KaTeX (disimpan lokal agar tetap jalan offline). Persamaan lama (MathType/OLE) hanya berupa gambar pratinjau → diperlakukan sebagai gambar.
-- **Tabel** di dalam soal: dikonversi ke tabel HTML.
-- Hasil impor selalu masuk layar **review**: guru memeriksa, memperbaiki kunci, dan menandai soal yang gagal terbaca sebelum disimpan.
+## Bank soal & ujian CBT (web)
 
-### 2. Bank soal
+✅ Selesai di v0.4.0: impor Word (teks, gambar, persamaan → MathML, tabel, penomoran otomatis), bank soal, paket, server Apps Script, token bergilir, halaman ujian dengan deteksi pindah aplikasi + kunci + kode buka, halaman pengawas, koreksi otomatis, analisis butir. Panduan pasang: [apps-script/README.md](../apps-script/README.md).
 
-- Metadata per butir: mapel, kelas, bab/TP (terhubung ke Prota/RPM), level kognitif, tingkat kesukaran.
-- Disimpan di IndexedDB (lokal) dan bisa dipublikasikan ke Spreadsheet.
-
-### 3. Paket ujian & token
-
-- Paket = kumpulan butir + durasi + acak soal/pilihan + kelas peserta.
-- **Token sesi**: 6 karakter, dibuat ulang tiap N menit oleh pengawas. Murid butuh token yang masih berlaku untuk mulai/melanjutkan.
-
-### 4. Database: Google Spreadsheet + Apps Script
-
-Sheet yang disarankan:
-
-| Sheet | Isi |
-|---|---|
-| `paket` | id, mapel, kelas, durasi, mulai, selesai, acak |
-| `soal` | id_paket, no, jenis, teks (HTML), pilihan (JSON), kunci, skor |
-| `token` | id_paket, token, berlaku_sampai |
-| `peserta` | no_peserta, kelas, (tanpa nama, atau nama hanya di sheet sekolah) |
-| `jawaban` | no_peserta, id_paket, no_soal, jawaban, waktu |
-| `log` | no_peserta, id_paket, waktu, kejadian (keluar tab, keluar layar penuh, …) |
-
-Apps Script dipublikasikan sebagai **Web App** (`doGet`/`doPost`) yang:
-- mengirim soal **tanpa kunci** ke murid;
-- memvalidasi token dan jendela waktu;
-- menyimpan jawaban per batch dengan `LockService` agar tidak bentrok;
-- mengoreksi pilihan ganda di sisi server.
-
-Hal yang perlu diuji: kuota dan kecepatan Apps Script saat banyak murid mengirim bersamaan (satu angkatan ±200 murid). Jawaban sebaiknya disimpan dulu di perangkat dan dikirim berkala, bukan per klik.
-
-### 5. Halaman ujian murid & "anti-nyontek"
-
-Yang **bisa** dilakukan halaman web:
-- deteksi pindah tab/aplikasi (`visibilitychange`, `blur`) dan keluar layar penuh;
-- mencatat setiap kejadian ke sheet `log`, dan setelah batas tertentu mengunci ujian sampai pengawas memasukkan token baru;
-- menonaktifkan salin–tempel dan klik kanan.
-
-Yang **tidak bisa** dilakukan halaman web: benar-benar memblokir pindah aplikasi, tangkapan layar, atau notifikasi. Untuk itu perlu salah satu:
-- **Android**: aplikasi pembungkus (WebView) dengan *screen pinning* / Lock Task mode;
-- **Laptop/PC**: Safe Exam Browser (gratis) dengan berkas konfigurasi ujian.
-
-Mode yang disarankan: web biasa = deteksi + kunci, plus opsi APK pembungkus untuk sekolah yang ingin pemblokiran penuh.
-
-### 6. Koreksi & analisis
-
-- Skor otomatis untuk PG / PG kompleks / benar–salah; uraian dinilai guru dengan rubrik.
-- Analisis butir: tingkat kesukaran, daya beda, distribusi pengecoh.
-- Nilai masuk ke rekap per TP sehingga terhubung dengan KKTP.
+Masih bisa ditambah:
+- Soal menjodohkan dan soal berbasis stimulus bersama (satu teks bacaan untuk beberapa soal).
+- Bank soal bersama satu sekolah (disimpan di server, bukan hanya di perangkat guru).
+- Rekap nilai per TP yang terhubung ke Prota/RPM dan KKTP.
+- Cetak kartu peserta (nomor peserta + QR tautan ujian).
 
 ## Aplikasi Android CBT
 
@@ -105,6 +45,15 @@ Halaman web tidak bisa memblokir murid pindah aplikasi. Jalur native ini mengisi
 - Proyek `native/android-cbt/` (Capacitor 7), membungkus **halaman ujian yang sama** dengan versi web. Soal, token, dan jawaban tetap lewat Apps Script; aplikasi Android hanya menambah lapisan penguncian.
 - Saat dibuka, aplikasi meminta **alamat ujian** (atau pindai QR dari pengawas) lalu token sesi.
 - APK dibangun otomatis oleh GitHub Actions dan diunduh dari halaman Releases.
+
+### Jembatan dengan halaman ujian (sudah tersedia di `ujian/ujian.js`)
+
+| Arah | Antarmuka | Kegunaan |
+|---|---|---|
+| Halaman → Android | `window.CBTNative.kunci(true/false)` (`@JavascriptInterface`) | mulai/akhiri penguncian saat ujian dimulai/selesai |
+| Android → halaman | `window.CBT_native('pelanggaran', 'alasan')` (via `evaluateJavascript`) | melaporkan pelanggaran yang hanya terlihat oleh aplikasi native (layar terbagi, pin dilepas, aplikasi melayang) |
+
+Jika `CBTNative` ada, keluar dari layar penuh browser tidak dihitung pelanggaran, karena penguncian ditangani aplikasi.
 
 ### Penguncian saat ujian berlangsung
 
@@ -182,12 +131,11 @@ Setiap tabel memakai RLS: anggota hanya membaca kanal yang ia ikuti; orang tua t
 
 ## Urutan pengerjaan keseluruhan
 
-1. Format soal Word + parser `.docx` (teks, gambar, persamaan) + layar review.
-2. Bank soal lokal.
-3. Template Spreadsheet + Apps Script (paket, soal, token, jawaban, log).
-4. Halaman ujian web (offline-first, deteksi pindah tab, kunci + token).
-5. Aplikasi Android CBT (Capacitor, screen pinning, `FLAG_SECURE`, laporan pelanggaran).
-6. Koreksi & analisis butir.
-7. Guru Wali tahap 1 (offline).
-8. Kanal Sekolah (Supabase): Ruang Guru → Kanal Kelas → DM orang tua.
-9. Guru Wali tahap 2 (terhubung ke Kanal Sekolah dan hasil CBT).
+1. ✅ Format soal Word + parser `.docx` (teks, gambar, persamaan) + layar review.
+2. ✅ Bank soal lokal.
+3. ✅ Server Spreadsheet + Apps Script (paket, soal, token, jawaban, log).
+4. ✅ Halaman ujian web (offline-first, deteksi pindah tab, kunci + kode buka) dan halaman pengawas.
+5. ✅ Koreksi & analisis butir.
+6. Kanal Sekolah (Supabase): akun & peran → Ruang Guru → Kanal Kelas → DM orang tua.
+7. Aplikasi Android CBT (Capacitor, screen pinning, `FLAG_SECURE`, laporan pelanggaran).
+8. Guru Wali tahap 1 (offline), lalu tahap 2 (terhubung ke Kanal Sekolah dan hasil CBT).

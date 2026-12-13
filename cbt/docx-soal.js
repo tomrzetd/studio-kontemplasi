@@ -1,0 +1,399 @@
+/* DocxSoal — membaca soal dari berkas Word (.docx) langsung di browser, tanpa server.
+   Mendukung: teks berformat, gambar (PNG/JPG/GIF/WebP/BMP/SVG), persamaan Equation Editor (OMML → MathML),
+   tabel, penomoran manual ("1.", "A.") maupun penomoran otomatis Word, baris Kunci/Skor/Jenis/Pembahasan.
+   Butuh XL.unzip dari xlsx.js. Lisensi MIT. */
+window.DocxSoal = (() => {
+  const td = new TextDecoder();
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const kids = el => el ? Array.from(el.childNodes).filter(n => n.nodeType === 1) : [];
+  const kid = (el, name) => kids(el).find(k => k.nodeName === name) || null;
+  const val = (el, name) => { const k = name ? kid(el, name) : el; if (!k) return null; const v = k.getAttribute('m:val') ?? k.getAttribute('w:val'); return v; };
+  const on = (el, name) => { const k = kid(el, name); if (!k) return false; const v = val(k); return v == null || !/^(0|false|off|none)$/i.test(v); };
+  const xml = s => new DOMParser().parseFromString(s, 'application/xml');
+
+  /* ---------------- OMML → MathML ---------------- */
+  const ACC = { '̂': '^', '̃': '~', '̇': '˙', '̈': '¨', '⃗': '→', '̄': '¯', '̅': '¯', '́': '´', '̀': '`', '̌': 'ˇ', '̆': '˘', '⃖': '←', '⃡': '↔' };
+  const BIG = '∑∏∐⋃⋂⋁⋀⨁⨂⨀';
+  const FUNCS = /^(sin|cos|tan|cot|sec|csc|log|ln|lim|max|min|exp|det|arcsin|arccos|arctan|sinh|cosh|tanh)$/;
+  function mrow(arr) { const s = arr.join(''); return arr.length === 1 ? s : `<mrow>${s}</mrow>`; }
+  function mo(c) { return `<mo>${esc(c)}</mo>`; }
+  function seq(el, ctx) { return kids(el).map(k => om(k, ctx)).join(''); }
+  function arg(el, name, ctx) { const k = kid(el, name); return `<mrow>${k ? seq(k, ctx) : ''}</mrow>`; }
+  function runText(r, ctx) {
+    const t = kids(r).filter(k => k.nodeName === 'm:t' || k.nodeName === 'w:t').map(k => k.textContent).join('');
+    if (!t) return '';
+    const rPr = kid(r, 'm:rPr');
+    const normal = rPr && (on(rPr, 'm:nor') || val(rPr, 'm:sty') === 'p');
+    if (ctx.fname || (normal && /^[A-Za-z]{2,}$/.test(t.trim())) || FUNCS.test(t.trim())) return `<mi mathvariant="normal">${esc(t.trim())}</mi>`;
+    if (normal && /\s/.test(t)) return `<mtext>${esc(t)}</mtext>`;
+    let out = '';
+    for (const m of t.matchAll(/\d+(?:[.,]\d+)*|[A-Za-zͰ-Ͽ]|\s+|./gu)) {
+      const s = m[0];
+      if (/^\s+$/.test(s)) continue;
+      if (/^\d/.test(s)) out += `<mn>${esc(s)}</mn>`;
+      else if (/^[A-Za-zͰ-Ͽ]$/.test(s)) out += normal ? `<mi mathvariant="normal">${esc(s)}</mi>` : `<mi>${esc(s)}</mi>`;
+      else out += mo(s);
+    }
+    return out;
+  }
+  function om(el, ctx = {}) {
+    const n = el.nodeName;
+    switch (n) {
+      case 'm:r': return runText(el, ctx);
+      case 'm:e': case 'm:num': case 'm:den': case 'm:sub': case 'm:sup': case 'm:deg': case 'm:lim': case 'm:oMath':
+        return `<mrow>${seq(el, ctx)}</mrow>`;
+      case 'm:fName': return `<mrow>${seq(el, { ...ctx, fname: true })}</mrow>`;
+      case 'm:f': {
+        const type = val(kid(el, 'm:fPr'), 'm:type') || 'bar';
+        const a = arg(el, 'm:num', ctx), b = arg(el, 'm:den', ctx);
+        if (type === 'lin') return `<mrow>${a}${mo('/')}${b}</mrow>`;
+        return `<mfrac${type === 'noBar' ? ' linethickness="0"' : ''}>${a}${b}</mfrac>`;
+      }
+      case 'm:sSup': return `<msup>${arg(el, 'm:e', ctx)}${arg(el, 'm:sup', ctx)}</msup>`;
+      case 'm:sSub': return `<msub>${arg(el, 'm:e', ctx)}${arg(el, 'm:sub', ctx)}</msub>`;
+      case 'm:sSubSup': return `<msubsup>${arg(el, 'm:e', ctx)}${arg(el, 'm:sub', ctx)}${arg(el, 'm:sup', ctx)}</msubsup>`;
+      case 'm:sPre': return `<mmultiscripts>${arg(el, 'm:e', ctx)}<mprescripts/>${arg(el, 'm:sub', ctx)}${arg(el, 'm:sup', ctx)}</mmultiscripts>`;
+      case 'm:rad': {
+        const hide = on(kid(el, 'm:radPr') || el, 'm:degHide');
+        const deg = kid(el, 'm:deg');
+        if (hide || !deg || !kids(deg).length) return `<msqrt>${arg(el, 'm:e', ctx)}</msqrt>`;
+        return `<mroot>${arg(el, 'm:e', ctx)}${arg(el, 'm:deg', ctx)}</mroot>`;
+      }
+      case 'm:d': {
+        const pr = kid(el, 'm:dPr');
+        const g = (k, d) => { const v = val(pr, k); return v == null ? d : v; };
+        const beg = g('m:begChr', '('), end = g('m:endChr', ')'), sep = g('m:sepChr', '|');
+        const es = kids(el).filter(k => k.nodeName === 'm:e').map(e => om(e, ctx));
+        return `<mrow>${beg ? mo(beg) : ''}${es.join(sep ? mo(sep) : '')}${end ? mo(end) : ''}</mrow>`;
+      }
+      case 'm:nary': {
+        const pr = kid(el, 'm:naryPr');
+        const chr = val(pr, 'm:chr') || '∫';
+        const loc = val(pr, 'm:limLoc') || (BIG.includes(chr) ? 'undOvr' : 'subSup');
+        const subH = on(pr || el, 'm:subHide'), supH = on(pr || el, 'm:supHide');
+        const sub = arg(el, 'm:sub', ctx), sup = arg(el, 'm:sup', ctx);
+        const op = `<mo largeop="true">${esc(chr)}</mo>`;
+        let head;
+        if (subH && supH) head = op;
+        else if (loc === 'undOvr') head = subH ? `<mover>${op}${sup}</mover>` : supH ? `<munder>${op}${sub}</munder>` : `<munderover>${op}${sub}${sup}</munderover>`;
+        else head = subH ? `<msup>${op}${sup}</msup>` : supH ? `<msub>${op}${sub}</msub>` : `<msubsup>${op}${sub}${sup}</msubsup>`;
+        return `<mrow>${head}${arg(el, 'm:e', ctx)}</mrow>`;
+      }
+      case 'm:func': return `<mrow>${om(kid(el, 'm:fName') || el, { ...ctx, fname: true })}<mo>&#x2061;</mo>${arg(el, 'm:e', ctx)}</mrow>`;
+      case 'm:acc': {
+        const c = val(kid(el, 'm:accPr'), 'm:chr') || '̂';
+        return `<mover accent="true">${arg(el, 'm:e', ctx)}${mo(ACC[c] || c)}</mover>`;
+      }
+      case 'm:bar': {
+        const pos = val(kid(el, 'm:barPr'), 'm:pos') || 'bot';
+        return pos === 'top' ? `<mover accent="true">${arg(el, 'm:e', ctx)}${mo('¯')}</mover>` : `<munder>${arg(el, 'm:e', ctx)}${mo('_')}</munder>`;
+      }
+      case 'm:groupChr': {
+        const pr = kid(el, 'm:groupChrPr'); const c = val(pr, 'm:chr') || '⏟', pos = val(pr, 'm:pos') || 'bot';
+        return pos === 'top' ? `<mover>${arg(el, 'm:e', ctx)}${mo(c)}</mover>` : `<munder>${arg(el, 'm:e', ctx)}${mo(c)}</munder>`;
+      }
+      case 'm:limLow': return `<munder>${arg(el, 'm:e', ctx)}${arg(el, 'm:lim', ctx)}</munder>`;
+      case 'm:limUpp': return `<mover>${arg(el, 'm:e', ctx)}${arg(el, 'm:lim', ctx)}</mover>`;
+      case 'm:m': return `<mtable>${kids(el).filter(k => k.nodeName === 'm:mr').map(r => `<mtr>${kids(r).filter(k => k.nodeName === 'm:e').map(e => `<mtd>${om(e, ctx)}</mtd>`).join('')}</mtr>`).join('')}</mtable>`;
+      case 'm:eqArr': return `<mtable>${kids(el).filter(k => k.nodeName === 'm:e').map(e => `<mtr><mtd>${om(e, ctx)}</mtd></mtr>`).join('')}</mtable>`;
+      case 'm:box': case 'm:borderBox': case 'm:phant': return arg(el, 'm:e', ctx);
+      case 'w:r': return runText(el, ctx);
+      default:
+        if (/Pr$/.test(n) || n === 'm:ctrlPr') return '';
+        return seq(el, ctx);
+    }
+  }
+  function mathML(el, block) { return `<math${block ? ' display="block"' : ''}>${mrow(kids(el).map(k => om(k)).filter(Boolean))}</math>`; }
+
+  /* ---------------- simbol font Symbol ---------------- */
+  const SYM = { 0x61: 'α', 0x62: 'β', 0x67: 'γ', 0x64: 'δ', 0x65: 'ε', 0x71: 'θ', 0x6C: 'λ', 0x6D: 'μ', 0x70: 'π', 0x72: 'ρ', 0x73: 'σ', 0x74: 'τ', 0x66: 'φ', 0x77: 'ω', 0x44: 'Δ', 0x57: 'Ω', 0x53: 'Σ', 0xB4: '×', 0xB8: '÷', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xB1: '±', 0xB0: '°', 0xBB: '≈', 0xD6: '√', 0xA5: '∞', 0xAE: '→', 0xAC: '←', 0xDE: '⇒', 0xDB: '⇔', 0xCE: '∈', 0xC7: '∩', 0xC8: '∪', 0xD7: '·' };
+
+  /* ---------------- gambar ---------------- */
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
+  function b64(bytes) { let s = ''; const ch = 0x8000; for (let i = 0; i < bytes.length; i += ch) s += String.fromCharCode.apply(null, bytes.subarray(i, i + ch)); return btoa(s); }
+  async function kecilkan(bytes, mime, wantW) {
+    const url = `data:${mime};base64,${b64(bytes)}`;
+    if (mime === 'image/svg+xml' || mime === 'image/gif' || typeof document === 'undefined') return url;
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      const maxW = Math.min(1200, Math.max(400, Math.round((wantW || img.naturalWidth) * 2)));
+      if (img.naturalWidth <= maxW && bytes.length < 250000) return url;
+      const w = Math.min(img.naturalWidth, maxW), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const out = c.toDataURL('image/webp', 0.85);
+      return out.length < url.length ? out : url;
+    } catch (e) { return url; }
+  }
+
+  /* ---------------- membaca dokumen ---------------- */
+  async function baca(buf) {
+    const z = await XL.unzip(buf);
+    const docXml = await z.text('word/document.xml');
+    if (!docXml) throw new Error('Berkas ini bukan dokumen Word (.docx).');
+    const doc = xml(docXml);
+    const rels = {}; const relXml = await z.text('word/_rels/document.xml.rels');
+    if (relXml) for (const r of xml(relXml).getElementsByTagName('Relationship')) rels[r.getAttribute('Id')] = r.getAttribute('Target');
+    // penomoran otomatis
+    const numFmt = {};
+    const numXml = await z.text('word/numbering.xml');
+    if (numXml) {
+      const nd = xml(numXml), abs = {};
+      for (const a of nd.getElementsByTagName('w:abstractNum')) {
+        const lv = {}; for (const l of kids(a).filter(k => k.nodeName === 'w:lvl')) lv[l.getAttribute('w:ilvl')] = { fmt: val(l, 'w:numFmt') || 'decimal', text: val(l, 'w:lvlText') || '' };
+        abs[a.getAttribute('w:abstractNumId')] = lv;
+      }
+      for (const n of nd.getElementsByTagName('w:num')) numFmt[n.getAttribute('w:numId')] = abs[val(n, 'w:abstractNumId')] || {};
+    }
+    const styleNum = {};
+    const stXml = await z.text('word/styles.xml');
+    if (stXml) for (const s of xml(stXml).getElementsByTagName('w:style')) {
+      const np = kid(kid(s, 'w:pPr'), 'w:numPr'); if (np) styleNum[s.getAttribute('w:styleId')] = { numId: val(np, 'w:numId'), ilvl: val(np, 'w:ilvl') || '0' };
+    }
+    const warn = new Set();
+    const media = {};
+    async function gambar(rid, cx) {
+      const target = rels[rid]; if (!target) return null;
+      const path = target.startsWith('/') ? target.slice(1) : 'word/' + target.replace(/^\.\//, '');
+      const ext = (path.split('.').pop() || '').toLowerCase();
+      if (!MIME[ext]) { warn.add(`Gambar format ${ext.toUpperCase()} tidak bisa ditampilkan di browser. Simpan ulang gambar sebagai PNG/JPG.`); return { bad: ext }; }
+      const key = path + '@' + (cx || 0);
+      if (!media[key]) { const bytes = await z.bytes(path); if (!bytes) return null; media[key] = await kecilkan(bytes, MIME[ext], cx); }
+      return { src: media[key] };
+    }
+
+    async function runs(el, fmt, out) {
+      for (const k of kids(el)) {
+        const n = k.nodeName;
+        if (n === 'w:r') {
+          const rPr = kid(k, 'w:rPr'); const f = { ...fmt };
+          if (rPr) {
+            if (kid(rPr, 'w:b')) f.b = on(rPr, 'w:b'); if (kid(rPr, 'w:i')) f.i = on(rPr, 'w:i');
+            const u = kid(rPr, 'w:u'); if (u) f.u = val(u) !== 'none';
+            if (kid(rPr, 'w:strike')) f.s = on(rPr, 'w:strike');
+            const va = val(rPr, 'w:vertAlign'); if (va) { f.sup = va === 'superscript'; f.sub = va === 'subscript'; }
+          }
+          for (const c of kids(k)) {
+            const cn = c.nodeName;
+            if (cn === 'w:t') out.push({ t: 'text', s: c.textContent, f });
+            else if (cn === 'w:tab') out.push({ t: 'text', s: ' ', f });
+            else if (cn === 'w:br' || cn === 'w:cr') out.push({ t: 'br' });
+            else if (cn === 'w:noBreakHyphen') out.push({ t: 'text', s: '-', f });
+            else if (cn === 'w:sym') { const code = parseInt(c.getAttribute('w:char'), 16); const lo = code >= 0xF000 ? code - 0xF000 : code; out.push({ t: 'text', s: SYM[lo] || String.fromCharCode(lo), f }); }
+            else if (cn === 'w:drawing') {
+              const blip = c.getElementsByTagName('a:blip')[0]; const ext = c.getElementsByTagName('wp:extent')[0];
+              const cx = ext ? Math.round(+ext.getAttribute('cx') / 9525) : 0;
+              if (blip) { const g = await gambar(blip.getAttribute('r:embed'), cx); if (g && g.src) out.push({ t: 'img', src: g.src, w: cx }); else if (g && g.bad) out.push({ t: 'text', s: `[gambar ${g.bad.toUpperCase()}]`, f: {} }); }
+            } else if (cn === 'w:pict' || cn === 'w:object') {
+              const im = c.getElementsByTagName('v:imagedata')[0];
+              if (im) {
+                const g = await gambar(im.getAttribute('r:id'), 0);
+                if (cn === 'w:object') warn.add('Ada persamaan/objek lama (mis. MathType) yang hanya tersimpan sebagai gambar pratinjau. Sebaiknya ketik ulang dengan Equation Editor bawaan Word (Insert → Equation).');
+                if (g && g.src) out.push({ t: 'img', src: g.src }); else if (g && g.bad) out.push({ t: 'text', s: '[objek/persamaan lama]', f: {} });
+              }
+            }
+          }
+        } else if (n === 'm:oMathPara') {
+          for (const m of kids(k).filter(x => x.nodeName === 'm:oMath')) out.push({ t: 'math', html: mathML(m, true) });
+        } else if (n === 'm:oMath') out.push({ t: 'math', html: mathML(k, false) });
+        else if (n === 'w:hyperlink' || n === 'w:ins' || n === 'w:smartTag' || n === 'w:sdt' || n === 'w:sdtContent' || n === 'w:fldSimple' || n === 'w:customXml') await runs(k, fmt, out);
+      }
+      return out;
+    }
+
+    const blocks = [];
+    async function para(p) {
+      const pPr = kid(p, 'w:pPr');
+      let num = null;
+      const np = kid(pPr, 'w:numPr');
+      if (np && val(np, 'w:numId') && val(np, 'w:numId') !== '0') num = { numId: val(np, 'w:numId'), ilvl: val(np, 'w:ilvl') || '0' };
+      else { const st = val(pPr, 'w:pStyle'); if (st && styleNum[st]) num = { ...styleNum[st] }; }
+      if (num) { const lv = (numFmt[num.numId] || {})[num.ilvl] || {}; num.fmt = lv.fmt || 'decimal'; }
+      const parts = await runs(p, {}, []);
+      blocks.push({ type: 'p', parts, num, center: val(pPr, 'w:jc') === 'center' });
+    }
+    async function tabel(t) {
+      let h = '<table class="tb">';
+      for (const tr of kids(t).filter(k => k.nodeName === 'w:tr')) {
+        h += '<tr>';
+        for (const tc of kids(tr).filter(k => k.nodeName === 'w:tc')) {
+          const tcPr = kid(tc, 'w:tcPr'); const span = +val(tcPr, 'w:gridSpan') || 1;
+          const vm = kid(tcPr, 'w:vMerge'); if (vm && val(vm) !== 'restart') continue;
+          let inner = [];
+          for (const c of kids(tc)) { if (c.nodeName === 'w:p') { const parts = await runs(c, {}, []); inner.push(html(parts)); } else if (c.nodeName === 'w:tbl') inner.push(await tabel(c)); }
+          h += `<td${span > 1 ? ` colspan="${span}"` : ''}>${inner.filter(Boolean).join('<br>')}</td>`;
+        }
+        h += '</tr>';
+      }
+      return h + '</table>';
+    }
+    async function walk(el) {
+      for (const k of kids(el)) {
+        if (k.nodeName === 'w:p') await para(k);
+        else if (k.nodeName === 'w:tbl') blocks.push({ type: 'tbl', html: await tabel(k) });
+        else if (k.nodeName === 'w:sdt') await walk(kid(k, 'w:sdtContent'));
+      }
+    }
+    await walk(doc.getElementsByTagName('w:body')[0]);
+    return { blocks, warn: [...warn] };
+  }
+
+  /* ---------------- bagian → HTML ---------------- */
+  function html(parts) {
+    let out = '';
+    for (const p of parts) {
+      if (p.t === 'text') {
+        let s = esc(p.s); const f = p.f || {};
+        if (f.sup) s = `<sup>${s}</sup>`; if (f.sub) s = `<sub>${s}</sub>`;
+        if (f.b) s = `<b>${s}</b>`; if (f.i) s = `<i>${s}</i>`; if (f.u) s = `<u>${s}</u>`; if (f.s) s = `<s>${s}</s>`;
+        out += s;
+      } else if (p.t === 'br') out += '<br>';
+      else if (p.t === 'img') out += `<img src="${p.src}" alt=""${p.w ? ` width="${p.w}"` : ''}>`;
+      else if (p.t === 'math') out += p.html;
+    }
+    return out.replace(/<\/b><b>|<\/i><i>|<\/u><u>/g, '').replace(/^(\s|&nbsp;|<br>)+|(\s|<br>)+$/g, '');
+  }
+  const plain = parts => parts.map(p => p.t === 'text' ? p.s : p.t === 'br' ? '\n' : '\u0001').join('');
+  function potong(parts, n) {
+    const out = []; let left = n;
+    for (const p of parts) {
+      if (left > 0 && p.t === 'text') { if (p.s.length <= left) { left -= p.s.length; continue; } out.push({ ...p, s: p.s.slice(left) }); left = 0; }
+      else if (left > 0 && p.t === 'br') { left--; }
+      else out.push(p);
+    }
+    while (out.length && out[0].t === 'text' && !out[0].s.trim()) out.shift();
+    if (out.length && out[0].t === 'text') out[0] = { ...out[0], s: out[0].s.replace(/^\s+/, '') };
+    return out;
+  }
+  function belah(parts, start, end) { // ambil sub-bagian teks berdasar posisi karakter (hanya paragraf teks)
+    const out = []; let pos = 0;
+    for (const p of parts) {
+      if (p.t !== 'text') continue;
+      const a = Math.max(start, pos), b = Math.min(end, pos + p.s.length);
+      if (b > a) out.push({ ...p, s: p.s.slice(a - pos, b - pos) });
+      pos += p.s.length;
+    }
+    return out;
+  }
+
+  /* ---------------- menyusun soal ---------------- */
+  const HURUF = 'ABCDEFGH';
+  function jenisDari(s) {
+    s = String(s || '').toLowerCase();
+    if (/kompleks|pgk|ganda.*lebih/.test(s)) return 'pgk';
+    if (/benar.{0,3}salah|\bbs\b|b\/s/.test(s)) return 'bs';
+    if (/menjodohkan/.test(s)) return 'pg';
+    if (/isian|singkat|jawaban singkat/.test(s)) return 'isian';
+    if (/uraian|esai|essay|essai/.test(s)) return 'uraian';
+    if (/pilihan ganda|\bpg\b/.test(s)) return 'pg';
+    return '';
+  }
+  function susun(blocks) {
+    const soal = []; let cur = null, mode = null, expect = null, sectJenis = '', qNumId = null, preamble = 0;
+    const counters = {};
+    const tambah = (target, h) => { if (!h) return; if (target === 'stem') cur.teks.push(h); else if (target === 'opsi') { const o = cur.opsi[cur.opsi.length - 1]; o.html += (o.html ? '<br>' : '') + h; } else if (target === 'bahas') cur.bahas.push(h); };
+    const baru = (no, parts) => { cur = { no, teks: [], opsi: [], kunciRaw: null, skor: null, jenisRaw: '', bahas: [], sect: sectJenis, warn: [] }; soal.push(cur); mode = 'stem'; expect = no + 1; const h = html(parts); if (h) cur.teks.push(`<p>${h}</p>`); };
+    for (const b of blocks) {
+      if (b.type === 'tbl') { if (cur) tambah(mode === 'meta' ? 'bahas' : mode, b.html); else preamble++; continue; }
+      const parts = b.parts, txt = plain(parts), t = txt.trim();
+      if (!t) continue;
+      let m;
+      // nomor dari penomoran otomatis
+      let autoQ = false, autoOpt = false, autoNo = 0;
+      if (b.num) {
+        const key = b.num.numId + ':' + b.num.ilvl; counters[key] = (counters[key] || 0) + 1;
+        if (/letter/i.test(b.num.fmt)) autoOpt = true;
+        else if (/decimal/.test(b.num.fmt) && b.num.ilvl === '0' && (qNumId === null || qNumId === b.num.numId) && mode !== 'bahas') { autoQ = true; autoNo = counters[key]; }
+      }
+      // judul bagian: "I. PILIHAN GANDA", "B. Uraian" tidak (bentrok opsi), atau baris kata kunci saja
+      if ((m = t.match(/^([IVX]{1,4})\s*[.)]\s+(.{0,80})$/)) || (!b.num && /^(bagian\s+\S+\s*[:.-]?\s*)?(soal\s+)?(pilihan ganda( kompleks)?|benar\s*[-–/]?\s*salah|isian( singkat)?|uraian|esai|essay|menjodohkan)\b.{0,60}$/i.test(t) && t.length < 80 && !/^\d/.test(t))) {
+        const j = jenisDari(m ? m[2] : t);
+        if (j || m) { sectJenis = j; expect = null; if (cur) mode = 'meta'; continue; }
+      }
+      if ((m = t.match(/^kunci(?:\s*jawaban)?\s*[:=]\s*(.*)$/i)) && cur) { cur.kunciRaw = m[1].trim(); mode = 'meta'; continue; }
+      if ((m = t.match(/^(?:skor|bobot|poin)\s*[:=]\s*(\d+(?:[.,]\d+)?)\s*$/i)) && cur) { cur.skor = parseFloat(m[1].replace(',', '.')); continue; }
+      if ((m = t.match(/^(?:jenis|tipe)(?:\s*soal)?\s*[:=]\s*(.+)$/i)) && cur) { cur.jenisRaw = jenisDari(m[1]) || m[1].trim(); continue; }
+      if ((m = txt.match(/^\s*(?:pembahasan|penjelasan)\s*[:=]\s*/i)) && cur) { mode = 'bahas'; const h = html(potong(parts, m[0].length)); if (h) cur.bahas.push(`<p>${h}</p>`); continue; }
+      // soal baru: nomor manual
+      if ((m = txt.match(/^\s*(\d{1,3})\s*([.)])\s+/)) && !b.num) {
+        const no = +m[1], sep = m[2]; let q = false;
+        if (!cur) q = true;
+        else if (mode === 'bahas') {
+          if (cur.bahasNo && no === cur.bahasNo + 1) cur.bahasNo = no;
+          else if (no === expect) q = true;
+          else if (no === 1) cur.bahasNo = 1;
+        } else if (mode === 'stem') {
+          if (sep === ')' && (no === 1 || (cur.stemNo && no === cur.stemNo + 1))) cur.stemNo = no;
+          else if (expect === null || no === expect) q = true;
+        } else if (expect === null || no === expect || no === 1) q = true;
+        if (q) { baru(no, potong(parts, m[0].length)); continue; }
+      }
+      if (autoQ) { if (qNumId === null) qNumId = b.num.numId; baru(autoNo, parts); continue; }
+      // opsi
+      if (cur && (mode === 'stem' || mode === 'opsi')) {
+        const nextL = HURUF[cur.opsi.length];
+        if (autoOpt) { cur.opsi.push({ id: nextL, html: html(parts) }); mode = 'opsi'; continue; }
+        if ((m = txt.match(/^\s*([A-Ha-h])\s*[.)]\s+/)) && m[1].toUpperCase() === nextL) {
+          // beberapa opsi dalam satu baris: "A. 3   B. 4   C. 5"
+          const onlyText = parts.every(p => p.t === 'text');
+          const marks = []; const re = /(^|\t|\s{2,})([A-Ha-h])\s*[.)]\s+/g; let x;
+          while ((x = re.exec(txt))) marks.push({ at: x.index + x[1].length, len: x[0].length - x[1].length, L: x[2].toUpperCase() });
+          const seqOk = marks.length > 1 && marks.every((mk, i) => mk.L === HURUF[cur.opsi.length + i]);
+          if (onlyText && seqOk) {
+            marks.forEach((mk, i) => { const end = i + 1 < marks.length ? marks[i + 1].at : txt.length; cur.opsi.push({ id: mk.L, html: html(belah(parts, mk.at + mk.len, end)).trim() }); });
+          } else cur.opsi.push({ id: nextL, html: html(potong(parts, m[0].length)) });
+          mode = 'opsi'; continue;
+        }
+      }
+      if (!cur) { preamble++; continue; }
+      const h = html(parts); const wrapped = b.center ? `<p style="text-align:center">${h}</p>` : `<p>${h}</p>`;
+      if (mode === 'opsi') tambah('opsi', h);
+      else if (mode === 'bahas') cur.bahas.push(wrapped);
+      else if (mode === 'meta') cur.bahas.push(wrapped);
+      else cur.teks.push(wrapped);
+    }
+    return { soal: soal.map(final), preamble };
+  }
+  const polos = h => String(h).replace(/<math[\s\S]*?<\/math>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().toLowerCase();
+  function final(c) {
+    const w = c.warn; const raw = (c.kunciRaw || '').trim();
+    let jenis = jenisDari(c.jenisRaw) || '';
+    const q = { no: c.no, jenis: '', teks: c.teks.join(''), opsi: c.opsi.map(o => ({ id: o.id, html: o.html })), kunci: '', skor: c.skor || 1, pembahasan: c.bahas.join(''), peringatan: w };
+    if (!q.teks) w.push('Teks soal kosong.');
+    if (q.opsi.length) {
+      let letters = (raw.toUpperCase().match(/\b[A-H]\b/g) || []);
+      if (!letters.length && /^[A-Ha-h]{2,5}$/.test(raw.replace(/[\s,.]/g, ''))) letters = raw.replace(/[\s,.]/g, '').toUpperCase().split('');
+      if (!letters.length && raw) { const hit = q.opsi.find(o => polos(o.html) === raw.toLowerCase()); if (hit) letters = [hit.id]; }
+      letters = [...new Set(letters)];
+      const bad = letters.filter(L => !q.opsi.some(o => o.id === L));
+      if (bad.length) w.push(`Kunci ${bad.join(',')} tidak ada di pilihan.`);
+      jenis = jenis === 'pgk' || letters.length > 1 || c.sect === 'pgk' ? 'pgk' : (jenis === 'bs' && q.opsi.length === 2 ? 'bs' : 'pg');
+      q.kunci = jenis === 'pgk' ? letters : (letters[0] || '');
+      if (!letters.length) w.push(raw ? `Kunci "${raw}" tidak dikenali.` : 'Belum ada kunci jawaban.');
+      if (q.opsi.length < 2) w.push('Pilihan jawaban kurang dari 2.');
+      if (jenis === 'bs') q.opsi = [{ id: 'B', html: 'Benar' }, { id: 'S', html: 'Salah' }];
+    } else {
+      const sect = c.sect;
+      const isBS = /^(b|benar|true|s|salah|false)$/i.test(raw);
+      if (jenis === 'bs' || (sect === 'bs' && raw) || (!jenis && !sect && isBS)) {
+        jenis = 'bs'; q.opsi = [{ id: 'B', html: 'Benar' }, { id: 'S', html: 'Salah' }];
+        q.kunci = /^(b|benar|true)$/i.test(raw) ? 'B' : /^(s|salah|false)$/i.test(raw) ? 'S' : '';
+        if (!q.kunci) w.push('Kunci benar-salah harus "Benar" atau "Salah".');
+      } else if (jenis === 'uraian' || sect === 'uraian' || !raw || raw === '-') {
+        jenis = 'uraian'; q.kunci = ''; if (raw && raw !== '-') q.pembahasan = `<p><b>Kunci/rubrik:</b> ${esc(raw)}</p>` + q.pembahasan;
+      } else {
+        jenis = 'isian'; q.kunci = raw.split(/\s*\|\s*|\s*;\s*|\s+atau\s+/i).map(s => s.trim()).filter(Boolean);
+      }
+    }
+    q.jenis = jenis;
+    return q;
+  }
+
+  async function parse(file) {
+    const buf = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
+    const { blocks, warn } = await baca(buf);
+    const { soal, preamble } = susun(blocks);
+    if (!soal.length) warn.push('Tidak ada soal yang dikenali. Pastikan tiap soal diawali nomor ("1." atau penomoran otomatis Word) dan pilihan diawali huruf ("A.").');
+    return { soal, peringatan: warn, abaikan: preamble };
+  }
+  return { parse, _mathML: mathML, _html: html };
+})();

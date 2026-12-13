@@ -673,7 +673,7 @@ function route() {
 window.addEventListener('hashchange', () => { route(); $('#main').scrollTop = 0; });
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
 
-window.App = { D, S: () => S, save, route, esc, P, iso, addD, tgl, tglP, todayISO, BLN, HR, MAP, get GURU() { return GURU; }, ROMAWI, grade, ajarGuru, meetings, semOf, loadCP, CP: () => CP, exportDoc, kop, sahHTML, dialog, toast, copy, effWeeks, evOn, kbmDay, short, kelasRange, keyOf, cell, kbmSlots, setCellKey, fillRest, clearAll, exportJadwalXlsx, icon: k => ic(I[k]) };
+window.App = { D, S: () => S, save, route, I, NAV, VIEWS, Store, download, esc, P, iso, addD, tgl, tglP, todayISO, BLN, HR, MAP, get GURU() { return GURU; }, ROMAWI, grade, ajarGuru, meetings, semOf, loadCP, CP: () => CP, exportDoc, kop, sahHTML, dialog, toast, copy, effWeeks, evOn, kbmDay, short, kelasRange, keyOf, cell, kbmSlots, setCellKey, fillRest, clearAll, exportJadwalXlsx, icon: k => ic(I[k]) };
 
 (async () => {
   await Store.open();
