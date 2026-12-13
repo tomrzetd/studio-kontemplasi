@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 — 13 Desember 2026
+- Service worker "jaringan dulu": versi baru langsung tampil setelah push, salinan tersimpan dipakai hanya saat offline. Cache halaman ujian tidak lagi ikut terhapus.
+
 ## 0.5.0 — 13 Desember 2026
 - **Database induk sekolah** di Google Spreadsheet (server `apps-script/Code.gs` v0.5.0): SEKOLAH, GURU, MAPEL, KELAS, SISWA, MENGAJAR, JADWAL, KALENDER, AKUN, PENGUMUMAN. Server CBT 0.4 ditingkatkan otomatis (PESERTA → SISWA, kolom PAKET baru).
 - **Akun & peran**: login guru/staf (sandi di-hash, wajib ganti saat pertama, sesi 6 jam, batas percobaan), peran admin/kepsek/wakakur/guru/bk, wali kelas & guru wali otomatis. Menu pembuatan akun guru, PIN orang tua, reset, dan isi otomatis wali.
