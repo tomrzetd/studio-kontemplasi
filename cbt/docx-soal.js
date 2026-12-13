@@ -106,6 +106,7 @@ window.DocxSoal = (() => {
   function mathML(el, block) { return `<math${block ? ' display="block"' : ''}>${mrow(kids(el).map(k => om(k)).filter(Boolean))}</math>`; }
 
   /* ---------------- simbol font Symbol ---------------- */
+  const WING = { 0xDF: '←', 0xE0: '→', 0xE1: '↑', 0xE2: '↓', 0xE3: '↖', 0xE4: '↗', 0xE5: '↙', 0xE6: '↘', 0xE8: '➔', 0xF0: '⇨', 0xD8: '➢', 0xFB: '✗', 0xFC: '✓', 0xFD: '☒', 0xFE: '☑', 0x6C: '●', 0x6E: '■', 0x71: '❑', 0xA7: '▪', 0xA8: '◻', 0x9F: '•', 0x4A: '☺' };
   const SYM = { 0x61: 'α', 0x62: 'β', 0x67: 'γ', 0x64: 'δ', 0x65: 'ε', 0x71: 'θ', 0x6C: 'λ', 0x6D: 'μ', 0x70: 'π', 0x72: 'ρ', 0x73: 'σ', 0x74: 'τ', 0x66: 'φ', 0x77: 'ω', 0x44: 'Δ', 0x57: 'Ω', 0x53: 'Σ', 0xB4: '×', 0xB8: '÷', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xB1: '±', 0xB0: '°', 0xBB: '≈', 0xD6: '√', 0xA5: '∞', 0xAE: '→', 0xAC: '←', 0xDE: '⇒', 0xDB: '⇔', 0xCE: '∈', 0xC7: '∩', 0xC8: '∪', 0xD7: '·' };
 
   /* ---------------- gambar ---------------- */
@@ -139,7 +140,7 @@ window.DocxSoal = (() => {
     if (numXml) {
       const nd = xml(numXml), abs = {};
       for (const a of nd.getElementsByTagName('w:abstractNum')) {
-        const lv = {}; for (const l of kids(a).filter(k => k.nodeName === 'w:lvl')) lv[l.getAttribute('w:ilvl')] = { fmt: val(l, 'w:numFmt') || 'decimal', text: val(l, 'w:lvlText') || '' };
+        const lv = {}; for (const l of kids(a).filter(k => k.nodeName === 'w:lvl')) lv[l.getAttribute('w:ilvl')] = { fmt: val(l, 'w:numFmt') || 'decimal', text: val(l, 'w:lvlText') || '', start: +(val(l, 'w:start') || 1) };
         abs[a.getAttribute('w:abstractNumId')] = lv;
       }
       for (const n of nd.getElementsByTagName('w:num')) numFmt[n.getAttribute('w:numId')] = abs[val(n, 'w:abstractNumId')] || {};
@@ -161,6 +162,35 @@ window.DocxSoal = (() => {
       return { src: media[key] };
     }
 
+    const txbx = el => Array.from(el.getElementsByTagName('w:txbxContent')).map(t => Array.from(t.getElementsByTagName('w:t')).map(x => x.textContent).join('')).filter(x => x.trim()).join(' · ');
+    async function runChild(c, f, out) {
+      const cn = c.nodeName;
+      if (cn === 'w:t') out.push({ t: 'text', s: c.textContent, f });
+      else if (cn === 'w:tab') out.push({ t: 'text', s: '\t', f });
+      else if (cn === 'w:br' || cn === 'w:cr') out.push({ t: 'br' });
+      else if (cn === 'w:noBreakHyphen') out.push({ t: 'text', s: '-', f });
+      else if (cn === 'w:sym') { const code = parseInt(c.getAttribute('w:char'), 16); const lo = code >= 0xF000 ? code - 0xF000 : code; const map = /wingdings/i.test(c.getAttribute('w:font') || '') ? WING : SYM; out.push({ t: 'text', s: map[lo] || String.fromCharCode(lo), f }); }
+      else if (cn === 'mc:AlternateContent') { const ch = kid(c, 'mc:Choice') || kid(c, 'mc:Fallback'); for (const x of kids(ch)) await runChild(x, f, out); }
+      else if (cn === 'w:drawing') {
+        const anchor = !!kid(c, 'wp:anchor'); const ext = c.getElementsByTagName('wp:extent')[0];
+        const cx = ext ? Math.round(+ext.getAttribute('cx') / 9525) : 0;
+        const blips = Array.from(c.getElementsByTagName('a:blip')); const label = txbx(c);
+        for (const blip of blips) {
+          const g = await gambar(blip.getAttribute('r:embed'), blips.length > 1 ? 0 : cx);
+          if (g && g.src) out.push({ t: anchor ? 'float' : 'img', src: g.src, w: blips.length > 1 ? 0 : cx });
+          else if (g && g.bad) out.push({ t: 'text', s: `[gambar ${g.bad.toUpperCase()}]`, f: {} });
+        }
+        if (label && blips.length) out.push({ t: 'note', s: `Gambar berkelompok berisi teks (${label.slice(0, 80)}) — label teks tidak ikut terbaca. Sebaiknya ganti dengan satu gambar utuh (PNG).` });
+        else if (!blips.length && c.getElementsByTagName('wps:wsp').length && label && label.length <= 40) out.push({ t: 'note', s: `Ada kotak teks/bentuk Word (“${label.slice(0, 60)}”) yang tidak ikut terbaca.` });
+      } else if (cn === 'w:pict' || cn === 'w:object') {
+        const im = c.getElementsByTagName('v:imagedata')[0];
+        if (im) {
+          const g = await gambar(im.getAttribute('r:id'), 0);
+          if (cn === 'w:object') warn.add('Ada persamaan/objek lama (mis. MathType) yang hanya tersimpan sebagai gambar pratinjau. Sebaiknya ketik ulang dengan Equation Editor bawaan Word (Insert → Equation).');
+          if (g && g.src) out.push({ t: 'img', src: g.src }); else if (g && g.bad) out.push({ t: 'text', s: '[objek/persamaan lama]', f: {} });
+        }
+      }
+    }
     async function runs(el, fmt, out) {
       for (const k of kids(el)) {
         const n = k.nodeName;
@@ -172,29 +202,11 @@ window.DocxSoal = (() => {
             if (kid(rPr, 'w:strike')) f.s = on(rPr, 'w:strike');
             const va = val(rPr, 'w:vertAlign'); if (va) { f.sup = va === 'superscript'; f.sub = va === 'subscript'; }
           }
-          for (const c of kids(k)) {
-            const cn = c.nodeName;
-            if (cn === 'w:t') out.push({ t: 'text', s: c.textContent, f });
-            else if (cn === 'w:tab') out.push({ t: 'text', s: ' ', f });
-            else if (cn === 'w:br' || cn === 'w:cr') out.push({ t: 'br' });
-            else if (cn === 'w:noBreakHyphen') out.push({ t: 'text', s: '-', f });
-            else if (cn === 'w:sym') { const code = parseInt(c.getAttribute('w:char'), 16); const lo = code >= 0xF000 ? code - 0xF000 : code; out.push({ t: 'text', s: SYM[lo] || String.fromCharCode(lo), f }); }
-            else if (cn === 'w:drawing') {
-              const blip = c.getElementsByTagName('a:blip')[0]; const ext = c.getElementsByTagName('wp:extent')[0];
-              const cx = ext ? Math.round(+ext.getAttribute('cx') / 9525) : 0;
-              if (blip) { const g = await gambar(blip.getAttribute('r:embed'), cx); if (g && g.src) out.push({ t: 'img', src: g.src, w: cx }); else if (g && g.bad) out.push({ t: 'text', s: `[gambar ${g.bad.toUpperCase()}]`, f: {} }); }
-            } else if (cn === 'w:pict' || cn === 'w:object') {
-              const im = c.getElementsByTagName('v:imagedata')[0];
-              if (im) {
-                const g = await gambar(im.getAttribute('r:id'), 0);
-                if (cn === 'w:object') warn.add('Ada persamaan/objek lama (mis. MathType) yang hanya tersimpan sebagai gambar pratinjau. Sebaiknya ketik ulang dengan Equation Editor bawaan Word (Insert → Equation).');
-                if (g && g.src) out.push({ t: 'img', src: g.src }); else if (g && g.bad) out.push({ t: 'text', s: '[objek/persamaan lama]', f: {} });
-              }
-            }
-          }
+          for (const c of kids(k)) await runChild(c, f, out);
         } else if (n === 'm:oMathPara') {
           for (const m of kids(k).filter(x => x.nodeName === 'm:oMath')) out.push({ t: 'math', html: mathML(m, true) });
         } else if (n === 'm:oMath') out.push({ t: 'math', html: mathML(k, false) });
+        else if (n === 'mc:AlternateContent') { const ch = kid(k, 'mc:Choice') || kid(k, 'mc:Fallback'); await runs(ch, fmt, out); }
         else if (n === 'w:hyperlink' || n === 'w:ins' || n === 'w:smartTag' || n === 'w:sdt' || n === 'w:sdtContent' || n === 'w:fldSimple' || n === 'w:customXml') await runs(k, fmt, out);
       }
       return out;
@@ -207,9 +219,10 @@ window.DocxSoal = (() => {
       const np = kid(pPr, 'w:numPr');
       if (np && val(np, 'w:numId') && val(np, 'w:numId') !== '0') num = { numId: val(np, 'w:numId'), ilvl: val(np, 'w:ilvl') || '0' };
       else { const st = val(pPr, 'w:pStyle'); if (st && styleNum[st]) num = { ...styleNum[st] }; }
-      if (num) { const lv = (numFmt[num.numId] || {})[num.ilvl] || {}; num.fmt = lv.fmt || 'decimal'; }
+      if (num) { const lv = (numFmt[num.numId] || {})[num.ilvl] || {}; num.fmt = lv.fmt || 'decimal'; num.text = lv.text || ''; num.start = lv.start || 1; }
       const parts = await runs(p, {}, []);
-      blocks.push({ type: 'p', parts, num, center: val(pPr, 'w:jc') === 'center' });
+      const style = val(pPr, 'w:pStyle') || '';
+      blocks.push({ type: 'p', parts, num, center: val(pPr, 'w:jc') === 'center', heading: /^(heading|judul|title)/i.test(style) });
     }
     async function tabel(t) {
       let h = '<table class="tb">';
@@ -279,44 +292,88 @@ window.DocxSoal = (() => {
   const HURUF = 'ABCDEFGH';
   function jenisDari(s) {
     s = String(s || '').toLowerCase();
-    if (/kompleks|pgk|ganda.*lebih/.test(s)) return 'pgk';
+    if (/kompleks|pgk|ganda.*lebih|lebih dari satu/.test(s)) return 'pgk';
     if (/benar.{0,3}salah|\bbs\b|b\/s/.test(s)) return 'bs';
-    if (/menjodohkan/.test(s)) return 'pg';
-    if (/isian|singkat|jawaban singkat/.test(s)) return 'isian';
-    if (/uraian|esai|essay|essai/.test(s)) return 'uraian';
-    if (/pilihan ganda|\bpg\b/.test(s)) return 'pg';
+    if (/menjodohkan|jodohkan/.test(s)) return 'pg';
+    if (/isian|isilah|singkat|jawaban singkat|melengkapi/.test(s)) return 'isian';
+    if (/uraian|esai|essay|essai|jawablah|kerjakan|uraikan|jelaskan/.test(s)) return 'uraian';
+    if (/pilihan ganda|\bpg\b|pilihlah|berilah tanda silang|silanglah/.test(s)) return 'pg';
     return '';
   }
+  const RE_HEAD = /^(?:(?:bagian|soal)\s+\S+\s*[:.-]?\s*)?(?:soal\s+)?(pilihan ganda( kompleks)?|benar\s*[-–/]?\s*salah|isian( singkat)?|uraian|esai|essay|menjodohkan)\b.{0,60}$/i;
+  const RE_HEAD_LTR = /^[A-H]\s*[.)]\s+(pilih|isilah|jawablah|kerjakan|uraikan|jodohkan|tentukan|berilah|silanglah)/i;
+  const isLetter = b => b && b.type === 'p' && !b.heading && !RE_HEAD_LTR.test(plain(b.parts).trim()) && ((b.num && /letter/i.test(b.num.fmt)) || /^\s*[A-Ha-h]\s*[.)]\s+/.test(plain(b.parts)));
+  const kosongP = b => b.type === 'p' && !plain(b.parts.filter(p => p.t !== 'float' && p.t !== 'note')).trim();
   function susun(blocks) {
-    const soal = []; let cur = null, mode = null, expect = null, sectJenis = '', qNumId = null, preamble = 0;
-    const counters = {};
+    const soal = []; let cur = null, mode = null, expect = null, sectJenis = '', qNumId = null, qIlvl = '0', preamble = 0, run = 0;
+    const lepas = [];
+    // daftar bernomor yang tampak seperti soal: butirnya langsung diikuti pilihan huruf
+    const qlike = new Set();
+    const META = /^\s*(kunci(\s*jawaban)?|jenis|tipe|skor|bobot)\s*[:=]/i;
+    blocks.forEach((b, i) => {
+      if (b.type !== 'p' || !b.num || !/decimal/.test(b.num.fmt) || qlike.has(b.num.numId)) return;
+      for (let j = i + 1; j < blocks.length; j++) {
+        const c = blocks[j]; if (c.type !== 'p' || kosongP(c)) continue;
+        if (c.heading || (c.num && /decimal/.test(c.num.fmt))) break;
+        if (isLetter(c) || META.test(plain(c.parts))) { qlike.add(b.num.numId); break; }
+      }
+    });
     const tambah = (target, h) => { if (!h) return; if (target === 'stem') cur.teks.push(h); else if (target === 'opsi') { const o = cur.opsi[cur.opsi.length - 1]; o.html += (o.html ? '<br>' : '') + h; } else if (target === 'bahas') cur.bahas.push(h); };
-    const baru = (no, parts) => { cur = { no, teks: [], opsi: [], kunciRaw: null, skor: null, jenisRaw: '', bahas: [], sect: sectJenis, warn: [] }; soal.push(cur); mode = 'stem'; expect = no + 1; const h = html(parts); if (h) cur.teks.push(`<p>${h}</p>`); };
+    const baru = (no, parts) => { cur = { no, teks: [], opsi: [], kunciRaw: null, skor: null, jenisRaw: '', bahas: [], sect: sectJenis, warn: [], autoN: 0 }; soal.push(cur); mode = 'stem'; expect = no + 1; run = 0; const h = html(parts); if (h) cur.teks.push(`<p>${h}</p>`); };
+    const opsiDari = (parts, own) => { // satu paragraf bisa memuat dua pilihan: "120 c    C. 1200 c"
+      const txt = plain(parts), used = new Set(cur.opsi.map(o => o.id));
+      if (parts.every(p => p.t === 'text')) {
+        const re = /(\t|\s)\s*([B-H])\s*[.)]\s+/g; let x;
+        while ((x = re.exec(txt))) {
+          const L = x[2];
+          if (L > own && !used.has(L) && x.index > 0) {
+            cur.opsi.push({ id: own, html: html(belah(parts, 0, x.index)).trim() });
+            cur.opsi.push({ id: L, html: html(belah(parts, x.index + x[0].length, txt.length)).trim() });
+            return;
+          }
+        }
+      }
+      cur.opsi.push({ id: own, html: html(parts) });
+    };
+    let pend = null, kunciMassal = ''; const cnt = {};
+    const roman = n => { let r = '', v = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]; for (const [k, c] of v) while (n >= k) { r += c; n -= k; } return r; };
+    const fmtN = (n, f) => /upperLetter/.test(f) ? HURUF[n - 1] || n : /lowerLetter/.test(f) ? (HURUF[n - 1] || String(n)).toLowerCase() : /upperRoman/.test(f) ? roman(n) : /lowerRoman/.test(f) ? roman(n).toLowerCase() : /bullet/.test(f) ? '•' : String(n);
+    const label = num => { const k = num.numId + ':' + num.ilvl; cnt[k] = (cnt[k] == null ? num.start - 1 : cnt[k]) + 1; Object.keys(cnt).forEach(x => { const [a, l] = x.split(':'); if (a === num.numId && +l > +num.ilvl) delete cnt[x]; }); return /bullet/.test(num.fmt) ? '•' : (num.text || '%' + (+num.ilvl + 1) + '.').replace(/%(\d)/g, (_, d) => +d - 1 === +num.ilvl ? fmtN(cnt[k], num.fmt) : String(cnt[num.numId + ':' + (+d - 1)] || 1)).trim(); };
+    const flush = () => { if (pend && cur) { pend.floats.forEach(f => lepas.push({ ...f, dari: soal.length - 1 })); pend.notes.forEach(n => cur.warn.includes(n.s) || cur.warn.push(n.s)); } pend = null; };
     for (const b of blocks) {
-      if (b.type === 'tbl') { if (cur) tambah(mode === 'meta' ? 'bahas' : mode, b.html); else preamble++; continue; }
-      const parts = b.parts, txt = plain(parts), t = txt.trim();
-      if (!t) continue;
+      if (mode === 'kunci') { kunciMassal += ' ' + (b.type === 'tbl' ? b.html.replace(/<\/t[dh]>/g, ' ').replace(/<\/tr>/g, ' ; ').replace(/<[^>]+>/g, '') : plain(b.parts)); continue; }
+      if (b.type === 'tbl') { if (cur && mode !== 'antara') tambah(mode === 'meta' ? 'bahas' : mode, b.html); else preamble++; continue; }
+      // gambar mengambang dan catatan bentuk Word dipisahkan dulu
+      flush(); pend = { floats: b.parts.filter(p => p.t === 'float'), notes: b.parts.filter(p => p.t === 'note') };
+      const parts = b.parts.filter(p => p.t !== 'float' && p.t !== 'note');
+      const lbl = b.num ? label(b.num) : '';
+      const txt = plain(parts), t = txt.trim();
+      if (!t) { if (cur && (mode === 'stem' || mode === 'opsi') && ++run === 2 && cur.ruang == null) cur.ruang = cur.teks.length; continue; }
+      run = 0;
       let m;
-      // nomor dari penomoran otomatis
-      let autoQ = false, autoOpt = false, autoNo = 0;
-      if (b.num) {
-        const key = b.num.numId + ':' + b.num.ilvl; counters[key] = (counters[key] || 0) + 1;
-        if (/letter/i.test(b.num.fmt)) autoOpt = true;
-        else if (/decimal/.test(b.num.fmt) && b.num.ilvl === '0' && (qNumId === null || qNumId === b.num.numId) && mode !== 'bahas') { autoQ = true; autoNo = counters[key]; }
+      // judul bagian
+      const j = jenisDari(t);
+      if (b.heading || (t.length < 90 && (RE_HEAD.test(t.replace(/^[A-HIVX]{1,4}\s*[.)]\s+/, '')) || RE_HEAD_LTR.test(t))) || (!b.num && (m = t.match(/^([IVX]{1,4})\s*[.)]\s+(.{0,80})$/)))) {
+        if (b.heading && !j && !m && cur) { /* judul tanpa kata kunci: tetap anggap pemisah */ }
+        sectJenis = j || (m ? jenisDari(m[2]) : sectJenis); expect = null; qNumId = null; if (cur) mode = 'antara'; continue;
       }
-      // judul bagian: "I. PILIHAN GANDA", "B. Uraian" tidak (bentrok opsi), atau baris kata kunci saja
-      if ((m = t.match(/^([IVX]{1,4})\s*[.)]\s+(.{0,80})$/)) || (!b.num && /^(bagian\s+\S+\s*[:.-]?\s*)?(soal\s+)?(pilihan ganda( kompleks)?|benar\s*[-–/]?\s*salah|isian( singkat)?|uraian|esai|essay|menjodohkan)\b.{0,60}$/i.test(t) && t.length < 80 && !/^\d/.test(t))) {
-        const j = jenisDari(m ? m[2] : t);
-        if (j || m) { sectJenis = j; expect = null; if (cur) mode = 'meta'; continue; }
-      }
+      if (/^kunci\s*jawaban\b[^:=]{0,40}$/i.test(t) || /^kunci\s*:?\s*$/i.test(t) && !cur) { mode = 'kunci'; continue; }
       if ((m = t.match(/^kunci(?:\s*jawaban)?\s*[:=]\s*(.*)$/i)) && cur) { cur.kunciRaw = m[1].trim(); mode = 'meta'; continue; }
       if ((m = t.match(/^(?:skor|bobot|poin)\s*[:=]\s*(\d+(?:[.,]\d+)?)\s*$/i)) && cur) { cur.skor = parseFloat(m[1].replace(',', '.')); continue; }
       if ((m = t.match(/^(?:jenis|tipe)(?:\s*soal)?\s*[:=]\s*(.+)$/i)) && cur) { cur.jenisRaw = jenisDari(m[1]) || m[1].trim(); continue; }
       if ((m = txt.match(/^\s*(?:pembahasan|penjelasan)\s*[:=]\s*/i)) && cur) { mode = 'bahas'; const h = html(potong(parts, m[0].length)); if (h) cur.bahas.push(`<p>${h}</p>`); continue; }
-      // soal baru: nomor manual
+      // penomoran otomatis Word
+      if (b.num && /decimal/.test(b.num.fmt) && mode !== 'bahas') {
+        const id = b.num.numId; let q = false;
+        if (qNumId === id) q = b.num.ilvl === qIlvl;
+        else if (qNumId === null) q = qlike.has(id) || !!sectJenis;
+        else if (mode !== 'stem' && mode !== 'opsi') q = qlike.has(id);
+        if (q) { qNumId = id; qIlvl = b.num.ilvl; const no = expect === null ? 1 : expect; baru(no, parts); continue; }
+      }
+      // nomor manual
       if ((m = txt.match(/^\s*(\d{1,3})\s*([.)])\s+/)) && !b.num) {
         const no = +m[1], sep = m[2]; let q = false;
-        if (!cur) q = true;
+        if (!cur || mode === 'antara') q = true;
         else if (mode === 'bahas') {
           if (cur.bahasNo && no === cur.bahasNo + 1) cur.bahasNo = no;
           else if (no === expect) q = true;
@@ -327,31 +384,43 @@ window.DocxSoal = (() => {
         } else if (expect === null || no === expect || no === 1) q = true;
         if (q) { baru(no, potong(parts, m[0].length)); continue; }
       }
-      if (autoQ) { if (qNumId === null) qNumId = b.num.numId; baru(autoNo, parts); continue; }
-      // opsi
+      // pilihan jawaban
       if (cur && (mode === 'stem' || mode === 'opsi')) {
+        if (b.num && /letter/i.test(b.num.fmt)) { const own = HURUF[cur.autoN++] || 'H'; opsiDari(parts, own); mode = 'opsi'; continue; }
         const nextL = HURUF[cur.opsi.length];
-        if (autoOpt) { cur.opsi.push({ id: nextL, html: html(parts) }); mode = 'opsi'; continue; }
         if ((m = txt.match(/^\s*([A-Ha-h])\s*[.)]\s+/)) && m[1].toUpperCase() === nextL) {
-          // beberapa opsi dalam satu baris: "A. 3   B. 4   C. 5"
-          const onlyText = parts.every(p => p.t === 'text');
-          const marks = []; const re = /(^|\t|\s{2,})([A-Ha-h])\s*[.)]\s+/g; let x;
-          while ((x = re.exec(txt))) marks.push({ at: x.index + x[1].length, len: x[0].length - x[1].length, L: x[2].toUpperCase() });
-          const seqOk = marks.length > 1 && marks.every((mk, i) => mk.L === HURUF[cur.opsi.length + i]);
+          const rest = potong(parts, m[0].length);
+          // "A. 3   B. 4   C. 5" dalam satu baris
+          const onlyText = rest.every(p => p.t === 'text'), rt = plain(rest);
+          const marks = []; const re = /(\t|\s{2,})([B-H])\s*[.)]\s+/g; let x;
+          while ((x = re.exec(rt))) marks.push({ at: x.index, len: x[0].length, L: x[2] });
+          const seqOk = marks.length > 0 && marks.every((mk, i) => mk.L === HURUF[cur.opsi.length + 1 + i]);
           if (onlyText && seqOk) {
-            marks.forEach((mk, i) => { const end = i + 1 < marks.length ? marks[i + 1].at : txt.length; cur.opsi.push({ id: mk.L, html: html(belah(parts, mk.at + mk.len, end)).trim() }); });
-          } else cur.opsi.push({ id: nextL, html: html(potong(parts, m[0].length)) });
+            cur.opsi.push({ id: nextL, html: html(belah(rest, 0, marks[0].at)).trim() });
+            marks.forEach((mk, i) => cur.opsi.push({ id: mk.L, html: html(belah(rest, mk.at + mk.len, i + 1 < marks.length ? marks[i + 1].at : rt.length)).trim() }));
+          } else opsiDari(rest, nextL);
           mode = 'opsi'; continue;
         }
       }
-      if (!cur) { preamble++; continue; }
-      const h = html(parts); const wrapped = b.center ? `<p style="text-align:center">${h}</p>` : `<p>${h}</p>`;
+      if (!cur || mode === 'antara') { preamble++; continue; }
+      const h = (lbl ? esc(lbl) + ' ' : '') + html(parts); const wrapped = b.center ? `<p style="text-align:center">${h}</p>` : `<p>${h}</p>`;
       if (mode === 'opsi') tambah('opsi', h);
-      else if (mode === 'bahas') cur.bahas.push(wrapped);
-      else if (mode === 'meta') cur.bahas.push(wrapped);
+      else if (mode === 'bahas' || mode === 'meta') cur.bahas.push(wrapped);
       else cur.teks.push(wrapped);
     }
-    return { soal: soal.map(final), preamble };
+    flush();
+    // gambar mengambang: taruh di soal pertama (mulai dari soal tempat jangkarnya) yang menyisakan ruang kosong
+    lepas.forEach(f => {
+      let k = soal.findIndex((q, i) => i >= f.dari && q.ruang != null);
+      if (k < 0) k = Math.max(0, f.dari);
+      const q = soal[k]; if (!q) return;
+      const at = q.ruang != null ? q.ruang : q.teks.length;
+      q.teks.splice(at, 0, `<p style="text-align:center"><img src="${f.src}" alt=""${f.w ? ` width="${f.w}"` : ''}></p>`);
+      if (q.ruang != null) q.ruang++;
+      q.warn.push('Gambar berposisi bebas di Word dipasang otomatis di soal ini — periksa letaknya.');
+    });
+    soal.forEach(q => q.opsi.sort((a, b) => a.id < b.id ? -1 : 1));
+    return { soal: soal.map(final), preamble, kunciMassal: kunciMassal.trim() };
   }
   const polos = h => String(h).replace(/<math[\s\S]*?<\/math>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().toLowerCase();
   function final(c) {
@@ -388,12 +457,28 @@ window.DocxSoal = (() => {
     return q;
   }
 
+  /* Kunci massal: "1A 2C 3B", "1. A, 2. C", tabel No|Kunci, atau deretan huruf "ACBDA…".
+     Nomor ke-n = soal ke-n yang punya pilihan (urut dokumen). PG kompleks: "4 A,C". */
+  function terapkanKunci(soal, str) {
+    const pg = soal.filter(q => q.opsi && q.opsi.length && q.jenis !== 'bs');
+    const S = String(str || '').toUpperCase(); let n = 0;
+    const set = (q, letters) => {
+      letters = [...new Set(letters)].filter(L => q.opsi.some(o => o.id === L)); if (!letters.length) return;
+      if (letters.length > 1 || q.jenis === 'pgk') { q.jenis = 'pgk'; q.kunci = letters; } else { q.jenis = 'pg'; q.kunci = letters[0]; }
+      q.peringatan = (q.peringatan || []).filter(w => !/kunci/i.test(w)); n++;
+    };
+    const pairs = [...S.matchAll(/(\d{1,3})\s*[.\-:=)]?\s*([A-H](?:\s*[,+&/]\s*[A-H])*)(?![A-Z])/g)];
+    if (pairs.length) pairs.forEach(m => { const q = pg[+m[1] - 1]; if (q) set(q, m[2].match(/[A-H]/g)); });
+    else (S.match(/[A-H]/g) || []).forEach((L, i) => { if (pg[i]) set(pg[i], [L]); });
+    return n;
+  }
   async function parse(file) {
     const buf = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
     const { blocks, warn } = await baca(buf);
-    const { soal, preamble } = susun(blocks);
+    const { soal, preamble, kunciMassal } = susun(blocks);
+    if (kunciMassal) { const n = terapkanKunci(soal, kunciMassal); if (n) warn.push(`${n} kunci diambil dari bagian "Kunci Jawaban" di akhir dokumen.`); }
     if (!soal.length) warn.push('Tidak ada soal yang dikenali. Pastikan tiap soal diawali nomor ("1." atau penomoran otomatis Word) dan pilihan diawali huruf ("A.").');
-    return { soal, peringatan: warn, abaikan: preamble };
+    return { soal, peringatan: warn, abaikan: preamble, kunciMassal };
   }
-  return { parse, _mathML: mathML, _html: html };
+  return { parse, terapkanKunci, _mathML: mathML, _html: html };
 })();

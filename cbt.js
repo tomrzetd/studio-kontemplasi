@@ -98,13 +98,15 @@
     return `<div class="cols2"><section class="card"><div class="ch"><h2>Format soal di Word</h2><a class="btn pri sm2" href="cbt/contoh-format-soal.docx" download>Unduh contoh .docx</a></div>
       <ol class="sm" style="line-height:1.7"><li>Setiap soal diawali nomor: <code>1.</code> <code>2.</code> … (atau penomoran otomatis Word).</li>
       <li>Pilihan diawali huruf: <code>A.</code> <code>B.</code> … satu per baris, atau sebaris dipisah Tab.</li>
-      <li>Di bawah pilihan tulis <code>Kunci: B</code>. PG kompleks: <code>Kunci: A, C</code>.</li>
+      <li>Di bawah pilihan tulis <code>Kunci: B</code>. PG kompleks: <code>Kunci: A, C</code>. Kunci juga boleh dikumpulkan di akhir dokumen di bawah judul <code>KUNCI JAWABAN</code> (daftar atau tabel <code>1 A, 2 C, …</code>), atau ditempel di kolom <b>Kunci massal</b> saat impor.</li>
       <li>Benar–salah: tanpa pilihan, <code>Kunci: Benar</code> atau <code>Kunci: Salah</code>.</li>
       <li>Isian singkat: tanpa pilihan, <code>Kunci: 25 | dua puluh lima</code> (beberapa jawaban benar dipisah <code>|</code>).</li>
       <li>Uraian: tanpa pilihan dan tanpa kunci, atau tulis <code>Jenis: uraian</code>; isi <code>Kunci:</code> menjadi rubrik untuk guru.</li>
       <li>Opsional: <code>Skor: 2</code> dan <code>Pembahasan: …</code> (tidak dikirim ke murid).</li>
       <li>Judul bagian seperti <code>I. PILIHAN GANDA</code>, <code>II. URAIAN</code> boleh ada; nomor boleh mulai dari 1 lagi.</li>
-      <li><b>Gambar</b>: sisipkan biasa (PNG/JPG). <b>Rumus</b>: pakai Insert → Equation. Rumus MathType lama hanya terbaca sebagai gambar.</li></ol></section>
+      <li><b>Gambar</b>: sisipkan biasa (PNG/JPG). Gambar berposisi bebas (<i>floating</i>) dipasang otomatis ke soal terdekat — periksa di layar review. Gambar yang dirangkai dari Shapes/Text Box sebaiknya diganti satu gambar utuh.</li>
+      <li><b>Rumus</b>: pakai Insert → Equation. Rumus MathType lama hanya terbaca sebagai gambar.</li>
+      <li>Format lembar soal sekolah biasa (kop, petunjuk, penomoran otomatis, pilihan dua kolom “A. … C. …”) sudah dikenali; petunjuk sebelum soal nomor 1 diabaikan.</li></ol></section>
       <section class="card"><div class="ch"><h2>Memasang server (sekali saja)</h2></div><ol class="sm" style="line-height:1.7">
       <li>Buat Google Spreadsheet baru → <b>Extensions → Apps Script</b>.</li>
       <li>Hapus isi editor, tempel isi <a href="apps-script/Code.gs" download>Code.gs</a>, simpan.</li>
@@ -201,7 +203,10 @@
         <div class="fld"><label>Mapel</label><select id="im">${D.mapel.map(m => `<option value="${m.id}" ${m.id === meta.mapel ? 'selected' : ''}>${esc(m.nama)}</option>`).join('')}</select></div>
         <div class="fld"><label>Kelas</label><select id="it">${['7', '8', '9'].map(t => `<option ${t === meta.tingkat ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="fld" style="flex:1;min-width:200px"><label>Bab / topik</label><input id="ib" value="${esc(meta.bab)}"></div></div>
-      <p class="sm">${qs.length} soal terbaca${r.abaikan ? ` · ${r.abaikan} baris pembuka diabaikan` : ''}. Periksa jenis dan kunci; soal bertanda ⚠ perlu dicek.</p>
+      <p class="sm">${qs.length} soal terbaca${r.abaikan ? ` · ${r.abaikan} baris pembuka/petunjuk diabaikan` : ''}. Periksa jenis dan kunci; soal bertanda ⚠ perlu dicek.</p>
+      ${(() => { const tanpa = qs.filter(q => !q._skip && q.jenis !== 'uraian' && (Array.isArray(q.kunci) ? !q.kunci.length : !q.kunci)).length; return `<div class="card" style="padding:12px;margin:8px 0;${tanpa ? 'border-color:var(--yel)' : ''}"><div class="fld"><label for="ikm">Kunci massal ${tanpa ? `<span class="danger">· ${tanpa} soal belum berkunci</span>` : '<span style="color:var(--ok)">· semua soal objektif sudah berkunci</span>'}</label>
+        <div class="row" style="margin-top:0"><input id="ikm" style="flex:1;min-width:220px" placeholder="mis. 1A 2C 3B 4D …  atau  ACBDA…  (PG kompleks: 5 A,C)" value="${esc(r.kunciMassal || '')}"><button class="btn sm2" id="ikb">Terapkan</button></div>
+        <span class="note" style="margin-top:4px">Nomor = urutan soal berpilihan di dokumen (1 = soal pilihan ganda pertama).</span></div></div>`; })()}
       ${r.peringatan.map(w => `<p class="qw">⚠ ${esc(w)}</p>`).join('')}
       ${qs.map((q, i) => `<div class="qc"><div class="hd"><b>${q.no}.</b><select data-j="${i}">${Object.entries(JN).map(([k, l]) => `<option value="${k}" ${q.jenis === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label class="sm">Kunci <input data-k="${i}" value="${esc(Array.isArray(q.kunci) ? q.kunci.join(q.jenis === 'isian' ? ' | ' : ',') : q.kunci)}" style="width:120px;min-height:32px" ${q.jenis === 'uraian' ? 'disabled' : ''}></label>
@@ -219,6 +224,7 @@
       w.querySelectorAll('[data-k]').forEach(s => s.onchange = () => { const q = qs[+s.dataset.k]; aturKunci(q, s.value); w.innerHTML = draw(); rebind(); });
       w.querySelectorAll('[data-s]').forEach(s => s.onchange = () => qs[+s.dataset.s].skor = +s.value || 1);
       w.querySelectorAll('[data-x]').forEach(s => s.onchange = () => qs[+s.dataset.x]._skip = !s.checked);
+      $('#ikb', w).onclick = () => { r.kunciMassal = $('#ikm', w).value; const n = DocxSoal.terapkanKunci(qs, r.kunciMassal); w.innerHTML = draw(); rebind(); App.toast(n ? `${n} kunci diterapkan` : 'Tidak ada kunci yang cocok'); };
     };
     rebind();
   }

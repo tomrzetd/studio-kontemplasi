@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 13 Desember 2026
+- Impor Word lebih tangguh untuk lembar soal sekolah sungguhan (diuji dengan dokumen PSAJ IPA): petunjuk & kop diabaikan, penomoran otomatis bertingkat, judul bagian bernomor ("B. URAIAN"), pilihan dua kolom dalam satu baris ("A. … C. …"), daftar bernomor di dalam soal tetap bernomor, gambar *floating* dipasang ke soal yang menyisakan ruang, simbol Wingdings (→), peringatan untuk gambar dari Shapes/Text Box.
+- **Kunci massal** saat impor ("1A 2C 3B …" atau "ACBD…") dan bagian **KUNCI JAWABAN** di akhir dokumen dibaca otomatis.
+- Halaman ujian: deteksi layar dibagi tidak lagi salah memicu saat HP diputar.
+
 ## 0.4.0 — 13 Desember 2026
 - **Bank Soal & CBT** (menu baru di Studio): impor soal dari Word (teks, gambar, persamaan → MathML, tabel, penomoran otomatis), bank soal, paket ujian, pratinjau, terbitkan ke server.
 - **Server CBT** `apps-script/Code.gs`: Google Spreadsheet + Apps Script; token bergilir 15 menit; sesi, jawaban, log, hasil; koreksi otomatis; analisis butir; peserta contoh fiktif.

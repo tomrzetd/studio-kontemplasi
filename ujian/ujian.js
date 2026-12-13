@@ -129,8 +129,8 @@
   }
   const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const fsSupported = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !native;
-  let armedAt = 0, baseW = 0, guard = false;
-  function arm(ms = 1800) { armedAt = Date.now() + ms; baseW = window.innerWidth; }
+  let armedAt = 0, guard = false;
+  function arm(ms = 1800) { armedAt = Date.now() + ms; }
   function armed() { return S && S.status === 'AKTIF' && S.mulai && !guard && Date.now() > armedAt && $('.exam'); }
   function pelanggaran(kejadian) {
     if (!armed()) return;
@@ -153,7 +153,7 @@
   window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && document.visibilityState === 'visible') pelanggaran('Fokus pindah ke jendela atau aplikasi lain'); }, 400));
   const onFs = () => { if (S && S.mulai) { if (isFs()) S.fs = 1; else if (S.fs && fsSupported()) pelanggaran('Keluar dari layar penuh'); } };
   document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
-  window.addEventListener('resize', () => { if (baseW && window.innerWidth < baseW * 0.7) pelanggaran('Layar dibagi atau jendela diperkecil'); else if (window.innerWidth > baseW) baseW = window.innerWidth; });
+  window.addEventListener('resize', () => { const sw = Math.min(screen.availWidth || screen.width, screen.width || 1e9); if (sw && window.innerWidth < sw * 0.7) pelanggaran('Layar dibagi atau jendela diperkecil'); });
   ['copy', 'cut', 'paste', 'contextmenu', 'dragstart'].forEach(ev => document.addEventListener(ev, e => { if ($('.exam') && !(ev === 'paste' && e.target.matches('textarea'))) e.preventDefault(); }));
   document.addEventListener('keydown', e => { if ($('.exam') && (e.ctrlKey || e.metaKey) && /^[cvxpsua]$/i.test(e.key) && !e.target.matches('input,textarea')) e.preventDefault(); });
   window.CBT_native = (jenis, rincian) => { if (jenis === 'pelanggaran') pelanggaran(String(rincian || 'Aplikasi Android melaporkan pelanggaran')); };
