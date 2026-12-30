@@ -25,7 +25,7 @@ for(;i<server.length && depth;i++) {
 }
 assert.equal(depth,0);
 const snippet=server.slice(start,i);
-const run=new Function('H','sheet_','SH','siswaSemua_','sekarangIso_','tglIso_','Utilities','zona_','bool_',snippet);
+const run=new Function('op','H','sheet_','SH','siswaSemua_','sekarangIso_','tglIso_','Utilities','zona_','bool_',snippet);
 const newRow=(n,time,sid,result,off=false)=>['READER:'+n,new Date(time),new Date(time),'GATEA001',off,sid,result,'{hidden}'];
 const rows=[
  newRow(1,'2026-12-29T07:00:00.000Z','S01','hadir'),
@@ -44,9 +44,9 @@ const deps=[()=>sheet,{tap:'TAP'},
  d=>d.toISOString().slice(0,10),
  {formatDate:d=>d.toISOString().slice(11,16)},()=>'Asia/Jakarta',
  x=>x===true];
-const denied=run({monitorTap:false},...deps);
+const denied=run('pantauTap',{monitorTap:false},...deps);
 assert.equal(denied.ok,false,'guru tanpa hak tidak boleh membuka monitor');
-const visible=run({monitorTap:true},...deps);
+const visible=run('pantauTap',{monitorTap:true},...deps);
 assert.equal(visible.ok,true);
 assert.equal(visible.terbaru.length,3,'hanya transaksi valid, hari yang sama, dan siswa terdaftar');
 assert.deepEqual(visible.terbaru.map(x=>x.urut),[6,4,3]);
