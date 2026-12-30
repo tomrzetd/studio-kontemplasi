@@ -13,7 +13,7 @@
  * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
  * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.7.0';
+const VERSI = '0.7.1';
 const SH = {
   sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
   jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
