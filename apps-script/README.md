@@ -104,4 +104,18 @@ Penilaian: PG/benar–salah penuh atau 0; PG kompleks sebagian = (benar − sala
 | pengawas | `monitor`, `tokenBaru` (akun staf atau kunci pengawas) |
 | orang tua | `ortu` (termasuk `kehadiran`) |
 | presensi | `presensi`, `kartuPresensi`, `alatPresensi` — lihat [PRESENSI-MIFARE.md](../docs/PRESENSI-MIFARE.md) |
-| alat tap | `POST …/exec/rest/v1/rpc/catat_tap` dan `…/lapor_alat` (bertanda tangan HMAC kunci alat) |
+| alat tap | `POST …/exec` + JSON `aksi: "catat_tap"` atau `aksi: "lapor_alat"` (HMAC kunci alat; firmware Hadir v0.4.1+) |
+
+## Diagnostik POST alat (tanpa kartu dan tanpa menulis transaksi)
+
+Setelah `Code.gs` v0.7.3 disimpan dan **Manage deployments → Edit → New version → Deploy**, uji dari Windows PowerShell:
+
+```powershell
+$url = 'https://script.google.com/macros/s/ID_DEPLOYMENT/exec'
+$payload = '{"aksi":"lapor_alat"}'
+Invoke-RestMethod -Uri $url -Method Post -ContentType 'text/plain;charset=utf-8' -Body $payload
+```
+
+Respons `hasil: format_salah` adalah **hasil yang tepat**: permintaan anonim telah mencapai `doPost`, tetapi isinya sengaja tidak memiliki ID/HMAC. Tidak ada transaksi yang dicatat. Jika muncul HTML Drive, HTTP 401, atau halaman login, cek akses deployment serta **Executions**, dan pastikan URL hanya berakhir `/exec`. GET Incognito sukses tidak otomatis menjamin POST berhasil.
+
+**Backend firmware:** untuk Studio, firmware v0.4.1+ menambah field `aksi` dan mengirim ke `/exec` tepat. Supabase tetap memakai RPC PostgREST. Aplikasi web guru tetap menggunakan endpoint `/exec` yang sama seperti sebelumnya.
