@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 30 Desember 2026
+- **Monitor Tap Piket** untuk petugas berwenang: transaksi hari berjalan lintas kelas dari Apps Script, toast visual saat tap baru, polling sekitar 12 detik ketika tab aktif. UID, nonce, dan kunci alat tidak dikirim ke frontend.
+- **Tidak ada perubahan firmware ESP32-C3**; agar tap asli muncul, firmware yang ada harus kompatibel dengan protokol Apps Script, dan web app Code.gs terbaru harus di-deploy manual.
+- README disusun kembali berfokus pada manfaat tiap peran, kemudahan, refleksi pengembangan, QRIS Kamonesan dan PayPal sukarela, serta Google Sheets/Apps Script sebagai backend awal dengan kemungkinan migrasi ke PostgreSQL/Supabase.
+- Cache PWA dinaikkan ke v0.7.1; uji regresi role dan monitor ditambahkan.
+
 ## 0.7.0 — 13 Desember 2026
 - **Presensi kartu MIFARE** (server `apps-script/Code.gs` v0.7.0): alat tap ESP32 + RC522 mengirim tap bertanda tangan HMAC ke `…/exec/rest/v1/rpc/catat_tap`; sheet baru `ALAT`, `KARTU`, `PRESENSI`, `TAP`. UID kartu tidak disimpan (hanya sidik HMAC); kunci alat di Script Properties. Protokol: [docs/PRESENSI-MIFARE.md](docs/PRESENSI-MIFARE.md). Firmware alat tidak disertakan.
 - Menu Studio **Siswa → Presensi kartu**: harian (jam masuk/pulang, terlambat, pantau langsung), ubah Sakit/Izin/Alpa/Dispensasi dengan keterangan, tandai Alpa massal, rekap per rentang tanggal + unduh CSV, daftar kartu murid (tempel di alat / ketik UID / cabut), kelola alat tap (kunci sekali tampil, status tersambung, versi firmware, antrean).

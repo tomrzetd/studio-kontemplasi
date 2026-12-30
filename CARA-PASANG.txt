@@ -1,28 +1,34 @@
-STUDIO KONTEMPLASI GURU (versi 0.3.2)
-======================================
+STUDIO KONTEMPLASI GURU — PWA + SERVER SEKOLAH (v0.7.1)
+=======================================================
 
-Aplikasi web progresif (PWA) yang bekerja tanpa internet. Semua data tersimpan di
-browser perangkat masing-masing (IndexedDB); tidak ada server dan tidak ada data
-murid per nama.
+Aplikasi memiliki dua jenis layanan:
+1. Fitur perencanaan guru (kalender, jadwal, CP, Kanvas RPM) dapat
+   bekerja secara lokal/offline setelah aset di-cache oleh PWA.
+2. Login, sinkronisasi data sekolah, CBT, presensi kartu MIFARE,
+   Monitor Tap Piket, dan portal orang tua memerlukan server
+   Google Apps Script yang terhubung ke Spreadsheet sekolah.
 
-CARA MEMASANG (pilih salah satu)
-1) Server lokal sekolah / laptop guru
-   - Salin seluruh isi folder ini ke komputer.
-   - Jalankan:  python -m http.server 8080   (di dalam folder ini)
-   - Buka  http://localhost:8080  di Chrome/Edge, lalu menu ⋮ > "Instal aplikasi".
-   - Perangkat lain di jaringan sekolah dapat membuka http://<IP-komputer>:8080
-     (catatan: instal PWA dari alamat IP hanya penuh di localhost/https).
-2) Hosting gratis (GitHub Pages, Netlify, Cloudflare Pages)
-   - Unggah isi folder ini; buka alamat https-nya, lalu "Instal aplikasi".
-   - Setelah dibuka sekali, aplikasi tetap jalan tanpa internet.
+MENJALANKAN LOKAL
+- Dari folder proyek jalankan: python -m http.server 8080
+- Buka: http://localhost:8080/ di Chrome / Edge.
+- Untuk simulasi lima peran: http://localhost:8080/promo/
+- Untuk login asli, gunakan URL Apps Script /exec dan akun sekolah yang sah.
 
-Membuka index.html langsung (file://) TIDAK disarankan: daftar CP dan mode offline
-membutuhkan alamat web.
+INSTALASI SERVER
+1. Baca apps-script/README.md dan siapkan Spreadsheet beserta Apps Script.
+2. Deploy sebagai Web App dan sambungkan URL /exec ke Studio.
+3. Set hak peran pengguna dan uji akun satu per satu.
+4. Untuk Monitor Tap Piket v0.7.1, wajib publish ulang Code.gs di
+   Deploy > Manage deployments > Edit > New version.
+5. Sesuaikan konfigurasi alat ESP32-C3/RC522 dengan protokol Apps Script
+   (perhatikan redirect 302, panjang alamat, HMAC dan waktu respons).
+   Pembaruan web TIDAK memodifikasi firmware ESP32.
 
-BERKAS
-  index.html            tampilan dan gaya
-  app.js                beranda, kalender, jadwal, CP, prota-promes, data
-  canvas.js             Kanvas Kontemplasi (editor node RPM) + ekspor Word
-  data.js               data sekolah: guru, penugasan, jadwal, kaldik, struktur, KKTP
-  cp.json               532 rumusan CP 2025 (Keputusan Kepala BSKAP 046/H/KR/2025)
-  sw.js, manifest       mode offline dan pemasangan
+CATATAN
+- Membuka index.html dengan file:// tidak disarankan.
+- Jika hosting GitHub Pages, pastikan Pages memang sudah aktif,
+  bukan hanya build yang sukses.
+- QRIS / PayPal pada README hanya dukungan sukarela pengembang,
+  tidak ada hubungannya dengan akses siswa maupun sekolah.
+- Lihat README.md untuk nilai, fitur dan kemudahan pengguna, serta
+  arah migrasi database dari Sheets/Apps Script ke PostgreSQL/Supabase.

@@ -13,7 +13,7 @@
  * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
  * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.7.0';
+const VERSI = '0.7.1';
 const SH = {
   sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
   jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
@@ -1192,7 +1192,7 @@ function hakPresensi_(c) {
   const lihat = semua ? kelasAll : [...new Set([...(c.kelasWali || []), ...ajar])].filter(k => kelasAll.includes(k)).sort();
   const ubah = punya_(c, 'kesiswaan', 'piket') ? kelasAll : (c.kelasWali || []).slice();
   const kartu = punya_(c, 'kesiswaan') ? kelasAll : (c.kelasWali || []).slice();
-  return { lihat, ubah, kartu, alat: punya_(c, 'kesiswaan'), dampingan: (c.dampingan || 0) > 0 };
+  return { lihat, ubah, kartu, alat: punya_(c, 'kesiswaan'), monitorTap: punya_(c, 'piket', 'kesiswaan', 'kepsek', 'wakakur'), dampingan: (c.dampingan || 0) > 0 };
 }
 function wajibStaf_(b) { const c = ctx_(b, true); if (c.jenis === 'ortu') throw new Error('Tidak diizinkan.'); return c; }
 function sekarangIso_() { return tglIso_(new Date()); }
@@ -1200,6 +1200,27 @@ function sekarangIso_() { return tglIso_(new Date()); }
 function aksiPresensi_(b) {
   const c = wajibStaf_(b), H = hakPresensi_(c), op = b.op || 'harian';
   if (op === 'hak') return { ok: true, hak: H, status: STATUS_PRESENSI, hariIni: sekarangIso_() };
+  if (op === 'pantauTap') {
+    // Hanya peran pemantau sekolah (admin termasuk lewat punya_). Jangan kirim
+    // UID, sidik kartu, nonce, kunci alat, NISN, atau isi JSON internal alat.
+    if (!H.monitorTap) return { ok: false, pesan: 'Hanya petugas piket, kesiswaan, wakakur atau kepala sekolah.' };
+    const sheet = sheet_(SH.tap), last = sheet.getLastRow();
+    const awal = Math.max(2, last - 119), n = Math.max(0, last - awal + 1);
+    const values = n ? sheet.getRange(awal, 1, n, 8).getValues() : [];
+    const allowed = new Set(['hadir', 'terlambat', 'pulang', 'pulang_awal']);
+    const names = Object.fromEntries(siswaSemua_().map(s => [s.id, { nama: s.nama, kelas: s.kelas }]));
+    const tanggal = sekarangIso_(), hasil = [];
+    for (let i = values.length - 1; i >= 0 && hasil.length < 20; i--) {
+      const row = values[i], status = String(row[6] || ''), sid = String(row[5] || '');
+      if (!allowed.has(status) || !names[sid]) continue;
+      const w = row[1] instanceof Date ? row[1] : new Date(row[1]);
+      if (!Number.isFinite(w.getTime()) || tglIso_(w) !== tanggal) continue;
+      hasil.push({ urut: awal + i, nama: names[sid].nama, kelas: names[sid].kelas,
+        jam: Utilities.formatDate(w, zona_(), 'HH:mm'), hasil: status,
+        alat: String(row[3] || '').slice(0, 8), tertunda: bool_(row[4]) });
+    }
+    return { ok: true, tanggal, terbaru: hasil, server: new Date().toISOString() };
+  }
   if (op === 'harian') {
     const tgl = /^\d{4}-\d{2}-\d{2}$/.test(b.tanggal || '') ? b.tanggal : sekarangIso_();
     let siswa;
