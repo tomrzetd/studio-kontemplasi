@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio Kontemplasi · Promo Lab</title>
+<meta name="theme-color" content="#1558d6">
+<style>
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#142342;background:#f2f6fd;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 95% 0%,#e2eaff,transparent 40%),#f2f6fd;color:#142342}
+button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #87bbff;outline-offset:2px}
+a{color:#1659cc}.shell{max-width:1500px;margin:auto;min-height:100vh}.top{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;gap:14px;background:#fff;border-bottom:1px solid #dce7f8}
+.brand{display:flex;gap:12px;align-items:center;font-weight:850;letter-spacing:-.02em;font-size:18px}.brand-icon{width:43px;height:43px;border-radius:14px;display:grid;place-items:center;color:white;font-weight:850;background:linear-gradient(135deg,#145edc,#776af5);box-shadow:0 8px 18px #145edc3d}
+.brand small{display:block;font-size:11px;color:#687893;font-weight:650;letter-spacing:0;margin-top:3px}
+.flag{display:inline-flex;align-items:center;gap:7px;color:#975e00;font-size:12px;background:#fff3d7;border:1px solid #f0d69a;border-radius:30px;padding:8px 11px;font-weight:850}
+.login-wrap{max-width:1090px;margin:50px auto 40px;display:grid;grid-template-columns:1.1fr .9fr;gap:24px;padding:0 20px}
+.intro{padding:40px 30px}.eyebrow{color:#2c69c8;font-size:12px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:clamp(29px,4.5vw,48px);line-height:1.13;letter-spacing:-.04em;margin:12px 0 17px}h2{font-size:24px;margin:0 0 8px;letter-spacing:-.03em}
+h3{font-size:16px;margin:0 0 8px}.intro p{font-size:16px;line-height:1.7;color:#526481}.muted{color:#637491}.note{color:#526481;font-size:13px;line-height:1.55}
+.card{background:#fff;border:1px solid #dee8f5;box-shadow:0 10px 30px #24518b12;border-radius:23px;padding:24px}
+.login-card{padding:30px}.field{display:grid;gap:7px;margin:15px 0}.field label{font-size:12px;font-weight:800;color:#344668}
+.field input,.field select{width:100%;background:#f7f9fd;border:1px solid #d4e0f0;border-radius:12px;padding:12px 14px;min-height:46px;color:#182b4e}
+.btn{border:0;border-radius:12px;padding:11px 16px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#edf3fc;color:#244469;min-height:42px}
+.btn:hover{filter:brightness(.96)}.btn.primary{background:#165bdb;color:white;box-shadow:0 6px 13px #145bc32e}
+.btn.outline{border:1px solid #cddcf1;background:#fff}.btn.green{background:#0e9777;color:white}.btn:disabled{opacity:.45;cursor:not-allowed}
+.login-card .btn.primary{width:100%;margin-top:8px}.test-cred{padding:12px;background:#f3f7ff;border:1px dashed #b9cef0;border-radius:12px;color:#375071;font-size:13px;line-height:1.7}
+.feature-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:24px}.feature-strip div{padding:14px;border-radius:15px;background:#fff;border:1px solid #dfebff;font-size:12px;font-weight:750}
+.dashboard{display:grid;grid-template-columns:232px 1fr;min-height:calc(100vh - 80px)}aside{border-right:1px solid #dce6f5;background:#fff;padding:22px 12px}aside h4{color:#8190a9;letter-spacing:.1em;text-transform:uppercase;font-size:10px;margin:24px 12px 10px}
+.user-box{display:flex;align-items:center;gap:12px;background:#eff5fc;border-radius:16px;padding:13px}.avatar{background:#145bd0;color:#fff;border-radius:13px;display:grid;place-items:center;font-size:14px;font-weight:850;width:40px;height:40px;flex-shrink:0}
+.user-box b{font-size:13px}.user-box small{font-size:11px;color:#687b98;display:block;margin-top:4px}
+.nav{display:block;width:100%;text-align:left;background:transparent;color:#425776;border:0;border-radius:12px;font-weight:760;padding:12px 14px;margin:2px 0}
+.nav.on,.nav:hover{background:#e9f1ff;color:#1659ce}.content{padding:28px;max-width:1250px;width:100%;margin:auto}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:20px}
+.pill{display:inline-flex;background:#e0f2ed;color:#08765e;font-size:11px;padding:6px 9px;border-radius:20px;font-weight:850}.pill.warn{background:#fff2d9;color:#955f00}.pill.gray{background:#edf2f9;color:#54708c}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.stat{padding:20px;border:1px solid #e0e9f6;background:#fff;border-radius:18px;box-shadow:0 5px 17px #2856940b}
+.stat label{font-size:12px;color:#697992;font-weight:700}.stat strong{font-size:31px;display:block;margin-top:7px;line-height:1.2;letter-spacing:-.04em}
+.stat span{font-size:11px;color:#7390b8}.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th{color:#72839b;font-size:11px;background:#f8faff}th,td{padding:13px 9px;border-bottom:1px solid #e8eff8}td b{font-weight:800}
+.card-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}.card-head p{font-size:13px;color:#6b7d94;margin:6px 0 0}
+.hero{background:linear-gradient(120deg,#174fb3,#206fd8 65%,#4679eb);border-radius:22px;color:white;padding:27px 30px;margin-bottom:17px;box-shadow:0 12px 30px #1d57be2c}
+.hero p{line-height:1.65;color:#e1ecff;margin:8px 0 0}
+.reader{border:2px dashed #7da7dc;border-radius:20px;background:linear-gradient(130deg,#ecf4ff,#f8fcff);padding:25px;display:grid;place-items:center;text-align:center;gap:8px;margin-top:15px}
+.reader-icon{width:90px;height:90px;border-radius:22px;background:#133c7e;display:grid;place-items:center;box-shadow:0 10px 15px #1b4e9424;font-size:40px}
+.reader b{font-size:17px}.reader p{margin:0;color:#7082a0;font-size:12px;max-width:430px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{min-width:0}
+.state-tag{font-weight:850;display:inline-flex;border-radius:99px;padding:5px 8px;font-size:11px;background:#e2f4ed;color:#126b54}
+.state-tag.late{background:#fff0d3;color:#a76100}
+.timeline{border-left:3px solid #e4edfb;padding-left:15px;margin:14px 0}.timeline-item{margin-bottom:16px;font-size:13px}.timeline-item small{display:block;color:#70839e;margin-top:5px}
+.phone{background:#f5f8ff;border:8px solid #253f6b;max-width:350px;border-radius:34px;padding:22px 18px;min-height:370px;margin:auto;box-shadow:0 15px 30px #172d5a23}
+.phone .phone-top{text-align:center;font-size:12px;font-weight:900;color:#38527a;padding-bottom:18px;border-bottom:1px solid #dfe8f6}
+.notify{border-radius:13px;background:white;border:1px solid #d9e6f8;padding:14px;margin-top:13px;font-size:12px}
+.notify strong{display:block;margin-bottom:5px;color:#1b4385}.notify span{color:#526d92}
+.banner-sim{padding:14px;background:#fff8e7;border:1px solid #f4da9f;color:#885e18;border-radius:13px;margin:14px 0;font-size:12px;line-height:1.6}
+.toast{position:fixed;bottom:25px;right:25px;padding:14px 18px;background:#132e58;color:white;border-radius:12px;box-shadow:0 8px 20px #0003;font-weight:750;max-width:360px;z-index:30}
+.foot{text-align:center;color:#7283a0;font-size:11px;padding:16px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.login-wrap{grid-template-columns:1fr}.intro{padding:15px}}
+@media(max-width:700px){.top{padding:13px 15px;align-items:flex-start}.brand{font-size:15px}.flag{font-size:10px}.dashboard{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid #dce6f5;padding:12px}aside h4{margin:13px 0 8px}.nav-list{display:flex;gap:4px;overflow:auto}.nav{white-space:nowrap;width:auto;padding:9px 12px}.content{padding:16px}.stats{gap:8px}.stat{padding:14px}.stat strong{font-size:26px}.card{padding:18px}.hero{padding:22px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+ 'use strict';
+ // ALAT PROMOSI TERSENDIRI. Tidak ada API / server / MIFARE fisik / kredensial sungguhan.
+ var USERS={
+  kepsek:{label:'Kepala sekolah',nama:'Drs. Surya Pratama',username:'kepsek.demo',role:'Pemantauan sekolah',initial:'KS'},
+  guru:{label:'Guru mapel',nama:'Ibu Nirmala Sari',username:'guru.demo',role:'IPA · Kelas IX-A',initial:'GR'},
+  wakakur:{label:'Wakasek kurikulum',nama:'Pak Bagas Wicaksono',username:'wakakur.demo',role:'Perencanaan & asesmen',initial:'WK'},
+  operator:{label:'Operator sekolah',nama:'Pak Aji Pramudya',username:'operator.demo',role:'Administrator data sekolah',initial:'OP'},
+  ortu:{label:'Orang tua',nama:'Ibu Ratna Wijaya',username:'0099000001',role:'Wali Nara Pertiwi',initial:'OT'}
+ };
+ var MURID=[
+  {id:'S001',nama:'Nara Pertiwi',kelas:'IX-A',card:'DEMO-MF-001'},
+  {id:'S002',nama:'Faris Ananta',kelas:'IX-A',card:'DEMO-MF-002'},
+  {id:'S003',nama:'Kirana Laras',kelas:'IX-A',card:'DEMO-MF-003'},
+  {id:'S004',nama:'Damar Wisesa',kelas:'IX-B',card:'DEMO-MF-004'}
+ ];
+ var app=document.getElementById('app');
+ var state={role:null,view:'beranda',choice:'S001',time:'07:05',mode:'masuk',records:{},log:[]};
+ var saved=null;try{saved=JSON.parse(sessionStorage.getItem('studio-promo-demo-v1')||'null');}catch(e){}
+ if(saved && saved.records && saved.log){state.records=saved.records;state.log=saved.log;}
+ function save(){try{sessionStorage.setItem('studio-promo-demo-v1',JSON.stringify({records:state.records,log:state.log}));}catch(e){}}
+ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;',"\'":'&#39;'}[c]||c;});}
+ function find(id){return MURID.find(function(x){return x.id===id;});}
+ function rec(id){return state.records[id]||{masuk:null,pulang:null,terlambat:0};}
+ function allPresent(){return MURID.filter(function(x){return !!rec(x.id).masuk;}).length;}
+ function mins(t){var parts=String(t||'00:00').split(':');return Number(parts[0])*60+Number(parts[1]);}
+ function labelStatus(id){
+  var r=rec(id);
+  if(!r.masuk)return '<span class="pill gray">Belum tap</span>';
+  if(r.terlambat)return '<span class="state-tag late">Terlambat '+r.terlambat+' menit</span>';
+  return '<span class="state-tag">Hadir</span>';
+ }
+ function toast(t){var x=document.getElementById('toast');if(x)x.remove();x=document.createElement('div');x.id='toast';x.className='toast';x.setAttribute('role','status');x.textContent=t;document.body.appendChild(x);setTimeout(function(){if(x.isConnected)x.remove();},3000);}
+ function summaryBox(label,value,desc){return '<div class="stat"><label>'+label+'</label><strong>'+value+'</strong><span>'+desc+'</span></div>';}
+ function mast(){return '<header class="top"><div class="brand"><span class="brand-icon">SK</span><span>STUDIO KONTEMPLASI<small>Ruang kerja guru & layanan sekolah</small></span></div><span class="flag">● DEMO FIKTIF · TANPA SERVER</span></header>';}
+ function login(){
+  return mast()+'<section class="login-wrap"><div class="intro"><span class="eyebrow">Studio Promo Lab</span><h1>Satu sekolah.<br>Berbagai peran.<br>Satu pengalaman.</h1>'+
+    '<p>Jelajahi dashboard kepala sekolah, guru, wakasek, operator, dan orang tua. Peragakan tap kartu siswa virtual lalu lihat hasilnya pada portal orang tua — tanpa data murid sungguhan.</p>'+
+    '<div class="feature-strip"><div>✓ Login per peran</div><div>✓ Simulasi MIFARE</div><div>✓ Portal keluarga</div></div></div>'+
+    '<section class="card login-card"><h2>Masuk ke akun demo</h2><p class="note">Pilih peran. Kredensial khusus promo sudah disediakan.</p>'+
+    '<div class="field"><label for="role">Peran pengguna</label><select id="role">'+Object.keys(USERS).map(function(k){return '<option value="'+k+'">'+USERS[k].label+'</option>';}).join('')+'</select></div>'+
+    '<div class="field"><label for="user">Nama pengguna / NISN fiktif</label><input id="user" autocomplete="off" value="kepsek.demo"></div>'+
+    '<div class="field"><label for="pass">Kata sandi / PIN demo</label><input id="pass" type="password" autocomplete="off" value="demo2026"></div>'+
+    '<div class="test-cred" id="hint"><b>Akun uji:</b> kepsek.demo<br><b>Sandi demo:</b> demo2026<br><span>Ini bukan akun server sekolah.</span></div>'+
+    '<button class="btn primary" id="enter">Masuk →</button>'+
+    '<p class="note" style="margin-top:18px"><b>Perhatian:</b> akun pada halaman ini fiktif, tidak dapat mengakses Google Spreadsheet ataupun perangkat ESP32 asli.</p></section></section><div class="foot">© Studio Kontemplasi Guru · Lingkungan promosi independen</div>';
+ }
+ var MENUS={
+  kepsek:[['beranda','Ringkasan sekolah'],['presensi','Pantau presensi'],['laporan','Laporan sekolah']],
+  guru:[['beranda','Beranda guru'],['presensi','Presensi kelas'],['asesmen','Asesmen']],
+  wakakur:[['beranda','Dasbor kurikulum'],['presensi','Pantau presensi'],['jadwal','Jadwal & asesmen']],
+  operator:[['beranda','Dasbor operator'],['reader','Reader MIFARE (simulasi)'],['presensi','Data presensi'],['kartu','Data kartu']],
+  ortu:[['beranda','Portal orang tua'],['presensi','Kehadiran anak'],['nilai','Hasil belajar'],['info','Pengumuman']]
+ };
+ function shell(){
+  var p=USERS[state.role],menus=MENUS[state.role],chosen=menus.some(function(x){return x[0]===state.view;})?state.view:menus[0][0];
+  state.view=chosen;
+  return mast()+'<div class="dashboard"><aside><div class="user-box"><div class="avatar">'+p.initial+'</div><div><b>'+esc(p.nama)+'</b><small>'+esc(p.label)+'</small></div></div>'+
+    '<h4>Menu '+esc(p.label)+'</h4><div class="nav-list">'+menus.map(function(m){return '<button type="button" class="nav '+(chosen===m[0]?'on':'')+'" data-view="'+m[0]+'">'+m[1]+'</button>';}).join('')+'</div>'+
+    '<div class="banner-sim" style="margin-top:24px">Data contoh dan tap kartu di halaman ini adalah <b>simulasi lokal</b>. Perangkat RC522 maupun Apps Script asli tidak digunakan.</div>'+
+    '<button class="btn outline" id="switch" style="width:100%">↔ Ganti peran</button></aside><main class="content">'+view()+'</main></div>';
+ }
+ function head(title,desc){return '<div class="page-head"><div><span class="eyebrow">STUDIO KONTEMPLASI · VIDEO PROMO</span><h2>'+title+'</h2><p class="note">'+desc+'</p></div><span class="pill warn">Mode contoh</span></div>';}
+ function beranda(){
+  if(state.role==='ortu')return portal(false);
+  var p=USERS[state.role];
+  return head('Selamat datang, '+esc(p.nama),'Dashboard disesuaikan dengan tanggung jawab dan kewenangan pengguna.')+
+   '<div class="hero"><h2>Data sekolah yang terhubung, untuk keputusan lebih cepat.</h2><p>'+esc(p.role)+'. Rencana pembelajaran, asesmen, dan presensi terhubung dalam satu pengalaman.</p></div>'+
+   '<div class="stats">'+summaryBox('Peserta contoh',MURID.length,'Siswa fiktif')+summaryBox('Hadir hari simulasi',allPresent(),'Terkonfirmasi dari tap demo')+
+     summaryBox('Kelas','2','IX-A dan IX-B')+summaryBox('Kuis formatif','6','Paket contoh')+'</div>'+
+   '<div class="grid"><section class="card"><div class="card-head"><div><h3>Ringkasan presensi</h3><p>Pembaruan setelah simulasi tap kartu.</p></div><button class="btn outline" data-nav="presensi">Lihat data</button></div>'+
+   tableAttendance()+'</section><section class="card"><h3>Agenda sekolah</h3><div class="timeline">'+
+   '<div class="timeline-item"><b>07.00 · Pembelajaran reguler</b><small>Presensi kartu di gerbang sekolah</small></div>'+
+   '<div class="timeline-item"><b>09.00 · Refleksi pembelajaran</b><small>Guru memeriksa asesmen formatif</small></div>'+
+   '<div class="timeline-item"><b>13.30 · Tindak lanjut</b><small>Pendampingan siswa dan pelaporan</small></div></div></section></div>';
+ }
+ function tableAttendance(){
+  return '<div class="table-wrap"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr></thead><tbody>'+
+   MURID.map(function(s){var r=rec(s.id);return '<tr><td><b>'+esc(s.nama)+'</b></td><td>'+s.kelas+'</td><td>'+(r.masuk||'—')+'</td><td>'+(r.pulang||'—')+'</td><td>'+labelStatus(s.id)+'</td></tr>';}).join('')+'</tbody></table></div>';
+ }
+ function reader(){
+  return head('Simulasi presensi MIFARE','Peragakan alur kartu siswa → pencatatan masuk/pulang → data presensi → portal orang tua.')+
+   '<div class="grid"><section class="card"><div class="card-head"><div><h3>Reader RFID virtual</h3><p>Mencontohkan reader ESP32 + RC522, tanpa mengakses perangkat fisik.</p></div><span class="pill">Siap simulasi</span></div>'+
+   '<div class="field"><label for="student">Pemilik kartu</label><select id="student">'+MURID.map(function(s){return '<option value="'+s.id+'" '+(state.choice===s.id?'selected':'')+'>'+esc(s.nama)+' · '+s.kelas+'</option>';}).join('')+'</select></div>'+
+   '<div class="field"><label for="tap-mode">Jenis tap</label><select id="tap-mode"><option value="masuk" '+(state.mode==='masuk'?'selected':'')+'>Masuk sekolah</option><option value="pulang" '+(state.mode==='pulang'?'selected':'')+'>Pulang sekolah</option></select></div>'+
+   '<div class="field"><label for="tap-time">Jam simulasi</label><select id="tap-time">'+['06:55','07:05','07:18','14:10'].map(function(t){return '<option value="'+t+'" '+(state.time===t?'selected':'')+'>'+t+'</option>';}).join('')+'</select></div>'+
+   '<div class="reader"><span class="reader-icon">▣</span><b>TEMPELKAN KARTU (SIMULASI)</b><p id="card-code">'+esc(find(state.choice).card)+'</p><button class="btn primary" id="tap">▣ Simulasikan tap kartu</button></div>'+
+   '<div class="row" style="margin-top:14px"><button class="btn outline" data-nav="presensi">Lihat rekap presensi</button><button class="btn outline" id="clear">Reset data demo</button></div></section>'+
+   '<section class="card"><h3>Aktivitas reader</h3><p class="note">Tap Nara Pertiwi terlebih dahulu, lalu ganti peran ke Orang tua untuk melihat sinkronisasi simulasi.</p>'+
+   (state.log.length?'<div class="timeline">'+state.log.slice().reverse().map(function(a){return '<div class="timeline-item"><b>'+esc(a.nama)+' · '+esc(a.mode)+' ('+esc(a.jam)+')</b><small>'+esc(a.hasil)+'</small></div>';}).join('')+'</div>':'<div class="banner-sim">Belum ada tap. Tekan tombol pada reader virtual untuk membuat transaksi simulasi.</div>')+
+   '</section></div>';
+ }
+ function presensi(){
+  var isOrtu=state.role==='ortu';
+  if(isOrtu)return portal(true);
+  return head('Presensi peserta didik','Informasi yang tampak dibatasi menurut peran; operator dapat menjalankan simulasi tap.')+
+   '<div class="stats">'+summaryBox('Hadir',allPresent(),'Dari '+MURID.length+' siswa contoh')+
+     summaryBox('Belum tap',MURID.length-allPresent(),'Bukan otomatis Alpa')+
+     summaryBox('Terlambat',MURID.filter(function(x){return rec(x.id).terlambat>0;}).length,'Lewat 07.10')+
+     summaryBox('Sudah pulang',MURID.filter(function(x){return !!rec(x.id).pulang;}).length,'Tap pulang tercatat')+'</div>'+
+   '<section class="card"><div class="card-head"><div><h3>Rekap harian · hari simulasi</h3><p>Daftar siswa fiktif. Tidak terhubung ke data sekolah.</p></div>'+
+   (state.role==='operator'?'<button class="btn primary" data-nav="reader">Simulasikan MIFARE</button>':'<span class="pill gray">Tampilan pantau</span>')+'</div>'+tableAttendance()+'</section>';
+ }
+ function portal(attendanceOnly){
+  var anak=MURID[0],r=rec(anak.id),ok=!!r.masuk;
+  return head(attendanceOnly?'Kehadiran anak':'Portal orang tua · '+esc(USERS.ortu.nama),'Data hanya milik anak yang terhubung dengan akun orang tua fiktif ini.')+
+   (!attendanceOnly?'<div class="stats">'+summaryBox('Anak',esc(anak.nama),'Kelas IX-A')+
+     summaryBox('Kehadiran',ok?'Tercatat':'Menunggu','Hari simulasi')+
+     summaryBox('Nilai contoh','88','Asesmen formatif IPA')+
+     summaryBox('Pengumuman','2','Informasi sekolah')+'</div>':'')+
+   '<div class="grid"><section class="card"><h3>Rincian kehadiran Nara</h3>'+
+   '<div class="banner-sim"><b>Mode contoh.</b> Informasi ini berasal dari reader virtual pada halaman promo, bukan presensi anak sungguhan.</div>'+
+   '<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">'+summaryBox('Jam masuk',r.masuk||'—','Terakhir dicatat')+
+     summaryBox('Jam pulang',r.pulang||'—','Terakhir dicatat')+'</div><p>Status: '+labelStatus(anak.id)+'</p>'+
+   '<p class="note">Akses orang tua hanya menampilkan data Nara Pertiwi, bukan murid lainnya.</p></section>'+
+   '<section class="card"><div class="phone"><div class="phone-top">PORTAL KELUARGA · DEMO</div>'+
+   '<h3 style="margin-top:16px">Halo, Ibu Ratna 👋</h3><p class="note">Informasi anak: <b>Nara Pertiwi</b> · IX-A</p>'+
+   '<div class="notify"><strong>📚 Informasi belajar</strong><span>Kuis IPA formatif tersedia pada ringkasan pembelajaran.</span></div>'+
+   (ok?'<div class="notify"><strong>✓ Presensi anak tercatat</strong><span>Nara '+(r.terlambat?'terlambat '+r.terlambat+' menit':'hadir tepat waktu')+' pada pukul '+r.masuk+'.'+(r.pulang?' Pulang '+r.pulang+'.':'')+'</span></div>':
+    '<div class="notify"><strong>◷ Menunggu presensi</strong><span>Belum ada tap kartu simulasi untuk Nara hari ini.</span></div>')+
+   '<div class="notify"><strong>📢 Pengumuman sekolah</strong><span>Informasi kegiatan sekolah tersedia di portal keluarga.</span></div>'+
+   '</div></section></div>';
+ }
+ function generic(){
+  var conf={
+   jadwal:['Jadwal dan asesmen','Wakakur meninjau pemetaan kelas, JP, kalender efektif, dan paket ujian.',['Hari efektif 20','Mata pelajaran 12','Paket asesmen 6']],
+   asesmen:['Asesmen formatif','Guru menyiapkan soal berdasarkan CP dan menindaklanjuti hasil belajar.',['Kuis IPA 6','Siswa perlu bantuan 3','TP dievaluasi 4']],
+   laporan:['Laporan sekolah','Kepala sekolah meninjau perkembangan pembelajaran dan kehadiran.',['Hadir '+allPresent(),'Rombel 2','Capaian contoh 88%']],
+   kartu:['Kartu dan alat sekolah','Operator mengelola identitas kartu dan perangkat reader. Semua data pada layar ini fiktif.',['Kartu demo 4','Reader virtual 1','Antrean 0']],
+   nilai:['Hasil belajar anak','Nilai Nara Pertiwi yang ditampilkan bersifat ilustrasi.',['IPA 88','Matematika 85','Bahasa Indonesia 90']],
+   info:['Pengumuman sekolah','Informasi untuk orang tua pada lingkungan promosi.',['Agenda 2','Pesan masuk 0','Pengumuman 2']]
+  }[state.view]||['Dashboard','Data demonstrasi Studio Kontemplasi.',[]];
+  return head(conf[0],conf[1])+'<div class="stats">'+conf[2].map(function(t){var a=t.split(' ');return summaryBox(a.slice(0,-1).join(' ')||t,a[a.length-1],'Data fiktif untuk promosi');}).join('')+'</div>'+
+  '<section class="card"><h3>Alur kerja terintegrasi</h3><p>Halaman ini memvisualisasikan fungsi dan pembatasan peran Studio Kontemplasi. Modul asli dapat diuji terpisah dengan server dan akun sekolah.</p>'+
+  '<button class="btn outline" data-nav="beranda">Kembali ke beranda</button></section>';
+ }
+ function view(){
+  if(state.view==='beranda')return beranda();
+  if(state.view==='reader')return reader();
+  if(state.view==='presensi')return presensi();
+  return generic();
+ }
+ function draw(){app.innerHTML=state.role?shell():login();}
+ function signIn(){
+  var r=document.getElementById('role'),u=document.getElementById('user'),p=document.getElementById('pass');
+  if(!r||!u||!p)return;
+  var role=r.value,valid=USERS[role];
+  var expectedPassword=role==='ortu'?'123456':'demo2026';
+  if(u.value.trim()!==valid.username||p.value!==expectedPassword){toast('Akun demo atau sandi/PIN tidak cocok. Gunakan kredensial contoh yang ditampilkan.');return;}
+  state.role=role;state.view='beranda';draw();toast('Masuk sebagai '+valid.label+' (demo fiktif)');
+ }
+ function onTap(){
+  if(state.role!=='operator')return;
+  var murid=find(state.choice),r=Object.assign({},rec(murid.id)),jenis=state.mode,t=state.time;
+  if(jenis==='pulang'&&!r.masuk){toast('Siswa harus tap masuk dahulu.');return;}
+  if(jenis==='masuk'&&r.masuk){toast('Tap masuk sudah tercatat. Gunakan Pulang sekolah untuk tap kedua.');return;}
+  if(jenis==='pulang'&&r.pulang){toast('Tap pulang sudah tercatat.');return;}
+  if(jenis==='masuk'){r.masuk=t;r.terlambat=Math.max(0,mins(t)-mins('07:10'));}
+  else r.pulang=t;
+  state.records[murid.id]=r;
+  state.log.push({nama:murid.nama,mode:jenis,jam:t,hasil:jenis==='pulang'?'Pulang tercatat':r.terlambat?'Terlambat '+r.terlambat+' menit':'Hadir tepat waktu'});
+  save();draw();toast('Tap '+jenis+' '+murid.nama+' berhasil (simulasi lokal).');
+ }
+ app.addEventListener('change',function(e){
+  if(e.target.id==='role'){
+    var k=e.target.value,p=USERS[k],u=document.getElementById('user'),pass=document.getElementById('pass'),hint=document.getElementById('hint');
+    u.value=p.username;pass.value=k==='ortu'?'123456':'demo2026';
+    hint.innerHTML='<b>Akun uji:</b> '+esc(p.username)+'<br><b>'+(k==='ortu'?'PIN':'Sandi demo')+':</b> '+(k==='ortu'?'123456':'demo2026')+'<br><span>Tidak terhubung ke database sekolah.</span>';
+  }else if(e.target.id==='student'){state.choice=e.target.value;var x=document.getElementById('card-code');if(x)x.textContent=find(state.choice).card;}
+  else if(e.target.id==='tap-mode')state.mode=e.target.value;
+  else if(e.target.id==='tap-time')state.time=e.target.value;
+ });
+ app.addEventListener('click',function(e){
+  var nav=e.target.closest('[data-view],[data-nav]');
+  if(nav){var target=nav.getAttribute('data-view')||nav.getAttribute('data-nav');
+    if(MENUS[state.role].some(function(t){return t[0]===target;})){state.view=target;draw();}return;}
+  if(e.target.closest('#enter')){signIn();return;}
+  if(e.target.closest('#switch')){state.role=null;draw();return;}
+  if(e.target.closest('#tap')){onTap();return;}
+  if(e.target.closest('#clear')){
+    if(confirm('Hapus hanya data simulasi lokal pada tab ini?')){state.records={};state.log=[];save();draw();toast('Data simulasi direset.');}
+  }
+ });
+ draw();
+ window.StudioPromoTest={getState:function(){return JSON.parse(JSON.stringify(state));},roleNames:Object.keys(USERS)};
+})();
+</script>
+</body>
+</html>
