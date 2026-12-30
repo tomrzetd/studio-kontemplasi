@@ -11,7 +11,7 @@
   const chip = s => `<span class="chip ${ST[s] ? ST[s][1] : ''}">${esc(ST[s] ? ST[s][0] : s)}</span>`;
   const hariIni = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 10); };
   const awalSemester = t => (+t.slice(5, 7) >= 7 ? t.slice(0, 4) + '-07-01' : t.slice(0, 4) + '-01-01');
-  const P = { hak: null, memuat: false, galat: '', tab: 'harian', kelas: '', tanggal: hariIni(), data: null, rekap: null, dari: '', sampai: '', alat: null, kartuKelas: '', kartuData: null, pantau: false, kunciBaru: null };
+  const P = { hak: null, memuat: false, galat: '', tab: 'harian', kelas: '', tanggal: hariIni(), data: null, rekap: null, dari: '', sampai: '', alat: null, kartuKelas: '', kartuData: null, pantau: false, kunciBaru: null, monitorHidup: false, monitorMemuat: false, monitorAwal: null, monitorData: [], monitorGalat: '', monitorJam: '', monitorTerakhir: null };
   let timer = null;
   const api = b => Akun.api(b);
 
@@ -36,6 +36,37 @@
     if (rr && location.hash === '#presensi') route();
   }
 
+  // Polling hanya saat tab monitor dibuka. Pengambilan pertama membuat
+  // baseline supaya transaksi lama tidak dianggap sebagai notifikasi baru.
+  async function muatMonitor() {
+    if (P.monitorMemuat || !Akun.masuk() || Akun.demo()) return;
+    P.monitorMemuat = true;
+    try {
+      const r = await api({ aksi: 'presensi', op: 'pantauTap' });
+      if (!r.ok) { P.monitorGalat = r.pesan || 'Monitor tap belum tersedia. Perbarui deployment Apps Script.'; return; }
+      P.monitorGalat = '';
+      const list = Array.isArray(r.terbaru) ? r.terbaru : [];
+      const max = list.reduce((n, a) => Math.max(n, Number(a.urut) || 0), 0);
+      if (P.monitorAwal !== null && P.monitorHidup) {
+        const newEntries = list.filter(a => Number(a.urut) > P.monitorAwal).sort((a,b) => a.urut - b.urut);
+        if (newEntries.length) {
+          const item = newEntries[newEntries.length - 1];
+          P.monitorTerakhir = item;
+          App.toast((newEntries.length > 1 ? newEntries.length + ' tap baru · ' : 'Tap kartu · ') +
+            item.nama + ' (' + item.kelas + ') ' + item.jam);
+        }
+      }
+      P.monitorAwal = Math.max(P.monitorAwal || 0, max);
+      P.monitorData = list;
+      P.monitorJam = new Date().toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    } catch (err) {
+      P.monitorGalat = 'Koneksi monitor terputus. Periksa server dan coba lagi.';
+    } finally {
+      P.monitorMemuat = false;
+      if (location.hash === '#presensi' && P.tab === 'monitor') route();
+    }
+  }
+
   /* ---------------- tampilan ---------------- */
   const css = `<style>
   .prs .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.prs .tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}.prs .tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -46,6 +77,8 @@
   .prs .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line)}.prs .dot.on{background:var(--ok)}
   .stp{display:flex;gap:6px;flex-wrap:wrap}.stp button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}.stp button.on{outline:2px solid var(--pri)}
   .kfg{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:var(--soft);border-radius:10px;padding:10px 12px;white-space:pre-wrap;word-break:break-all}
+  .prs .tap-highlight{border:2px solid var(--ok);border-radius:16px;padding:16px;background:var(--soft);margin:10px 0 16px}
+  .prs .tap-events{display:grid;gap:8px}.prs .tap-event{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px}.prs .tap-event b{flex:1}.prs .tap-event small{color:var(--mute)}
   </style>`;
 
   function vPresensi() {
@@ -54,10 +87,10 @@
     if (!Akun.url()) return `${css}<div class="page prs">${head}<section class="card"><p>Alamat server sekolah belum diisi. Buka <a href="#akun">Akun & server</a>.</p></section></div>`;
     if (!P.hak) { if (!P.memuat && !P.galat) muatHak(); return `${css}<div class="page prs">${head}<section class="card">${P.galat ? `<p class="danger">${esc(P.galat)}</p><p class="note">Server mungkin masih versi lama. Perbarui Code.gs ke v0.7 lalu jalankan menu Sekolah → 1. Siapkan / perbarui sistem.</p><button class="btn sm2" id="pul">Coba lagi</button>` : '<p>Memuat…</p>'}</section></div>`; }
     const H = P.hak, bisaLihat = H.lihat.length || H.dampingan;
-    const tabs = [bisaLihat && ['harian', 'Harian'], bisaLihat && ['rekap', 'Rekap'], H.kartu.length && ['kartu', 'Kartu murid'], H.alat && ['alat', 'Alat tap']].filter(Boolean);
+    const tabs = [bisaLihat && ['harian', 'Harian'], bisaLihat && ['rekap', 'Rekap'], H.kartu.length && ['kartu', 'Kartu murid'], H.alat && ['alat', 'Alat tap'], H.monitorTap && ['monitor', 'Monitor tap · Piket']].filter(Boolean);
     if (!tabs.some(t => t[0] === P.tab)) P.tab = tabs[0] ? tabs[0][0] : 'harian';
     if (!tabs.length) return `${css}<div class="page prs">${head}<section class="card"><p>Akun Anda belum punya akses presensi. Presensi bisa dilihat wali kelas, guru mapel (kelas yang diajar), guru wali, BK, piket, kesiswaan, wakakur, dan kepala sekolah.</p></section></div>`;
-    const body = { harian: vHarian, rekap: vRekap, kartu: vKartu, alat: vAlat }[P.tab]();
+    const body = { harian: vHarian, rekap: vRekap, kartu: vKartu, alat: vAlat, monitor: vMonitor }[P.tab]();
     return `${css}<div class="page prs">${head}<div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${P.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}</div>`;
   }
   const opsiKelas = (list, cur, damp) => `${list.map(k => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('')}${damp ? `<option value="@dampingan" ${cur === '@dampingan' ? 'selected' : ''}>Murid dampingan saya</option>` : ''}`;
@@ -81,6 +114,31 @@
       <div class="scroll"><table class="tbl"><thead><tr><th>No</th><th>Nama</th><th>Kartu</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Keterangan</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="8">Tidak ada murid.</td></tr>'}</tbody></table></div>
       <p class="note">“Belum tercatat” berarti tidak ada tap dan belum ada keterangan; bukan otomatis Alpa. ${bisaUbahKelas ? 'Anda bisa mengisi Sakit/Izin/Alpa/Dispensasi beserta keterangan; semua perubahan tercatat di sheet LOG.' : 'Hanya wali kelas, kesiswaan, dan piket yang bisa mengubah.'}</p>`;
   }
+  function vMonitor() {
+    const label = { hadir: 'Hadir', terlambat: 'Terlambat', pulang: 'Pulang', pulang_awal: 'Pulang lebih awal' };
+    const row = x => '<div class="tap-event"><span class="chip ' + (x.hasil === 'terlambat' ? 'y' : 'ok') + '">' +
+      esc(label[x.hasil] || x.hasil) + '</span><b>' + esc(x.nama) + '</b>' +
+      '<span>' + esc(x.kelas) + '</span><span>' + esc(x.jam) + '</span>' +
+      (x.tertunda ? '<small>Sinkronisasi offline</small>' : '') + '</div>';
+    const active = P.monitorHidup;
+    const latest = P.monitorTerakhir;
+    return '<section class="card"><div class="ch"><div><h2>Monitor tap petugas piket</h2>' +
+      '<p class="sm">Semua kelas · dari data Apps Script sekolah, bukan simulasi. Pengecekan setiap 12 detik ketika tab aktif.</p></div>' +
+      '<span class="chip ' + (active ? 'ok' : '') + '">' + (active ? '● Memantau' : '○ Dijeda') + '</span></div>' +
+      '<div class="row" style="margin:12px 0"><button class="btn pri sm2" id="tapMulai">' +
+      (active ? 'Jeda pemantauan' : 'Mulai pemantauan') + '</button>' +
+      '<button class="btn sm2" id="tapRefresh">Muat transaksi</button>' +
+      '<span class="sm">Pemeriksaan terakhir: ' + esc(P.monitorJam || 'belum ada') + '</span></div>' +
+      (P.monitorGalat ? '<p class="danger">' + esc(P.monitorGalat) + '</p>' : '') +
+      (latest && active ? '<div class="tap-highlight" role="status" aria-live="polite"><b>🔔 TAP BARU DITERIMA</b>' +
+        row(latest) + '</div>' : '') +
+      '<h3 style="margin:16px 0 10px">Aktivitas kartu hari ini</h3><div class="tap-events">' +
+      (P.monitorData.length ? P.monitorData.map(row).join('') :
+        '<p class="sm">Belum ada transaksi tap hari ini. Mulai pemantauan sebelum siswa menempelkan kartu.</p>') +
+      '</div><p class="note">Notifikasi hanya muncul untuk tap baru setelah tombol Mulai ditekan. Tidak memerlukan izin notifikasi OS, ' +
+      'tidak berjalan ketika halaman ditutup, dan bukan push instan. Pembacaan alat dan server tetap perlu berhasil terlebih dahulu.</p></section>';
+  }
+
   function vRekap() {
     const H = P.hak, r = P.rekap;
     const tool = `<div class="tool"><div class="fld"><label for="rk">Kelas</label><select id="rk">${opsiKelas(H.lihat, P.kelas, H.dampingan)}</select></div>
@@ -144,6 +202,22 @@
     on('#pul', () => { P.galat = ''; route(); });
     m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { P.tab = b.dataset.tab; route(); });
     if (!P.hak) return;
+    if (P.tab === 'monitor') {
+      on('#tapMulai', () => {
+        P.monitorHidup = !P.monitorHidup;
+        if (P.monitorHidup) {
+          // Reset baseline per sesi: tap lama tidak memicu popup saat baru menyalakan monitor.
+          P.monitorAwal = null; P.monitorTerakhir = null;
+          void muatMonitor();
+        }
+        route();
+      });
+      on('#tapRefresh', () => { void muatMonitor(); });
+      if (P.monitorHidup) timer = setInterval(() => {
+        if (location.hash === '#presensi' && P.tab === 'monitor' && !document.hidden &&
+            !document.querySelector('.ov')) void muatMonitor();
+      }, 12000);
+    }
     if (P.tab === 'harian') {
       on('#pk', e => { P.kelas = e.target.value; P.data = null; route(); muatHarian(); }, 'onchange');
       on('#pt', e => { P.tanggal = e.target.value || hariIni(); P.data = null; route(); muatHarian(); }, 'onchange');
@@ -240,5 +314,5 @@
   /* akun berganti → muat ulang hak */
   let akunTerakhir = null;
   const asli = vPresensi;
-  VIEWS.presensi = [() => { const k = Akun.profil() ? Akun.profil().username : Akun.demo() ? 'demo' : 'kunci'; if (k !== akunTerakhir) { akunTerakhir = k; Object.assign(P, { hak: null, data: null, rekap: null, alat: null, kartuData: null, kelas: '', kartuKelas: '', galat: '' }); } return asli(); }, bindPresensi];
+  VIEWS.presensi = [() => { const k = Akun.profil() ? Akun.profil().username : Akun.demo() ? 'demo' : 'kunci'; if (k !== akunTerakhir) { akunTerakhir = k; clearInterval(timer); Object.assign(P, { hak: null, data: null, rekap: null, alat: null, kartuData: null, kelas: '', kartuKelas: '', galat: '', monitorHidup: false, monitorAwal: null, monitorData: [], monitorTerakhir: null, monitorGalat: '' }); } return asli(); }, bindPresensi];
 })();
