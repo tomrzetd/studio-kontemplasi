@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3 — 30 Desember 2026
+- **Kompatibilitas Cikaracak Hadir v0.4.1:** endpoint alat kini menerima `POST /exec` berisi `aksi: lapor_alat` atau `catat_tap`. Jalur pathInfo lama tetap tersedia jika didukung deployment Google.
+- GET root mengembalikan `waktu_server` selain metadata Studio; tanda tangan HMAC perangkat, validasi waktu, UID/nonce dan role tidak diubah.
+- Menangani kasus lapangan GET anonymous berhasil tetapi POST `/exec/rest/v1/rpc/lapor_alat` menghasilkan HTTP 401 / HTML Drive. **Perlu redeploy Code.gs** pada project Apps Script yang benar.
+- Tambahan tes otomatis router alat tanpa akses database asli.
+
 ## 0.7.2 — 30 Desember 2026
 - **Kanvas RPM mode daftar untuk layar HP**: pilihan node, formulir besar, navigasi sebelumnya/berikutnya dan tambah node. Tetap menggunakan graf RPM yang sama seperti desktop; tombol **Kanvas bebas** tersedia.
 - **Penjelasan izin menu**: peran akun saat ini, hak yang diperlukan untuk fitur terbatas, dan tautan ke halaman yang diizinkan.
