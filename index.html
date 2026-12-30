@@ -188,6 +188,43 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cvwrap{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
 .cvbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
 .cvbar select{min-height:38px;padding:4px 8px}
+/* Mode daftar RPM: HP tidak perlu membaca node graf pada zoom 25%. */
+.cvmobile{display:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;background:var(--bg)}
+.cvwrap.cv-list-mode .cv{display:none}
+.cvwrap.cv-list-mode .cvmobile{display:block}
+.cv-list-mode #gadd,.cv-list-mode #gfit{display:none}
+.cv-mobile-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 0 16px}
+.cv-mobile-head h2{font-size:clamp(19px,4vw,26px);line-height:1.3;margin:4px 0}
+.cv-mobile-head .note{font-size:12px;line-height:1.5}
+.cv-mobile-head .chip{flex:none}
+.cv-mobile-steps{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 12px;margin-bottom:9px;scrollbar-width:thin}
+.cv-step{flex:0 0 auto;max-width:190px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:9px 13px;text-align:left;font-size:13px;font-weight:700;display:flex;align-items:center;gap:9px}
+.cv-step small{color:var(--mute);font-size:11px}
+.cv-step.active{border-color:var(--pri);background:var(--soft);box-shadow:inset 0 0 0 1px var(--pri)}
+.cv-step:focus-visible,.cvmobile button:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.cv-mobile-card,.cv-mobile-add{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px}
+.cv-mobile-card-head{border-left:5px solid var(--pri);padding:4px 0 10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cv-mobile-card-head h3{margin:4px 0 0;font-size:19px}
+.cv-mobile-card .nb{padding:16px 0;display:grid;gap:14px}
+.cv-mobile-form input:not([type=checkbox]):not([type=range]),.cv-mobile-form select,.cv-mobile-form textarea,
+.cv-mobile-add select{font-size:16px;max-width:100%;width:100%;min-height:44px}
+.cv-mobile-form textarea{min-height:110px}
+.cv-mobile-form .row{flex-wrap:wrap}
+.cv-mobile-form .fld{min-width:0}
+.cv-mobile-form .sc{grid-template-columns:minmax(80px,1fr) minmax(70px,2fr) 40px}
+.cv-mobile-form .ck{font-size:15px;line-height:1.45}
+.cv-mobile-summary{border:1px dashed var(--line);background:var(--soft);padding:12px;border-radius:12px;font-size:13px;display:grid;gap:5px}
+.cv-mobile-actions{display:flex;justify-content:space-between;gap:12px;margin-top:18px}
+.cv-mobile-actions button{flex:1;min-height:44px}
+.cv-mobile-add label{display:block;font-weight:800;margin-bottom:8px}
+.cv-mobile-add .note{margin-top:8px;font-size:12px}
+@media(max-width:600px){
+ .cvmobile{padding:12px}
+ .cv-mobile-card,.cv-mobile-add{padding:14px}
+ .cv-mobile-head{flex-wrap:wrap}
+ .cv-mobile-step{min-height:46px}
+ .cvbar #gmode{margin-right:auto;min-height:44px}
+}
 .cv{position:relative;overflow:hidden;background-color:var(--bg);background-image:radial-gradient(var(--input) 1.2px,transparent 1.2px);background-size:22px 22px;touch-action:none;cursor:grab}
 .world{position:absolute;left:0;top:0;transform-origin:0 0}
 .wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}

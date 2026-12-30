@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'promo/**'
+      - 'tests/mobile-rpm-access.test.mjs'
+      - 'canvas.js'
+      - 'app.js'
+      - 'akun.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'CHANGELOG.md'
       - 'tests/presensi-monitor.test.mjs'
       - 'presensi.js'
       - 'apps-script/Code.gs'
@@ -11,6 +18,13 @@ on:
   push:
     paths:
       - 'promo/**'
+      - 'tests/mobile-rpm-access.test.mjs'
+      - 'canvas.js'
+      - 'app.js'
+      - 'akun.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'CHANGELOG.md'
       - 'tests/presensi-monitor.test.mjs'
       - 'presensi.js'
       - 'apps-script/Code.gs'
@@ -30,3 +44,5 @@ jobs:
         run: node promo/smoke.mjs
       - name: Test notifikasi monitor piket dan sintaks server
         run: node tests/presensi-monitor.test.mjs
+      - name: Test editor RPM mode daftar dan pembatasan hak peran
+        run: node tests/mobile-rpm-access.test.mjs
