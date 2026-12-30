@@ -3,10 +3,18 @@ on:
   pull_request:
     paths:
       - 'promo/**'
+      - 'tests/presensi-monitor.test.mjs'
+      - 'presensi.js'
+      - 'apps-script/Code.gs'
+      - 'README.md'
       - '.github/workflows/promo-smoke.yml'
   push:
     paths:
       - 'promo/**'
+      - 'tests/presensi-monitor.test.mjs'
+      - 'presensi.js'
+      - 'apps-script/Code.gs'
+      - 'README.md'
       - '.github/workflows/promo-smoke.yml'
 jobs:
   promo:
@@ -20,3 +28,5 @@ jobs:
           node-version: '22'
       - name: Test role demo, kartu, portal orang tua
         run: node promo/smoke.mjs
+      - name: Test notifikasi monitor piket dan sintaks server
+        run: node tests/presensi-monitor.test.mjs
