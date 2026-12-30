@@ -366,7 +366,7 @@ function setMode(mode) {
   btn.textContent=mode==='list'?'↗ Kanvas bebas':'☷ Mode daftar';
   btn.setAttribute('aria-pressed',String(mode==='list'));
   if(mode==='list')renderMobile();
-  else requestAnimationFrame(()=>{applyView();drawWires();});
+  else requestAnimationFrame(()=>{if(!V.g._fitted){V.g._fitted=true;fit();}else{applyView();drawWires();}});
 }
 function simpanField(n,t,nodeEl) {
   if(t.dataset.f){
@@ -519,7 +519,7 @@ function bindCanvas() {
   };
   el.addEventListener('input', e => { if (e.target.matches('input[type=range],textarea,input:not([type])')) onField(e); });
   el.addEventListener('change', onField);
-  requestAnimationFrame(() => { if (V.g.view.z === 0.62 && !V.g._fitted) { V.g._fitted = true; fit(); } });
+  requestAnimationFrame(() => { if (V.mode === 'graph' && V.g.view.z === 0.62 && !V.g._fitted) { V.g._fitted = true; fit(); } });
 }
 function openDoc() {
   const r = V.g.nodes.find(n => n.type === 'rpm'); if (!r) { A.toast('Tambahkan node Dokumen RPM'); return; }
