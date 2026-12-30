@@ -13,7 +13,7 @@
  * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
  * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.7.1';
+const VERSI = '0.7.3';
 const SH = {
   sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
   jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
@@ -389,7 +389,7 @@ function koreksi_(soal, jaw) {
 /* ============================ WEB APP ============================ */
 function doGet(e) {
   if (e && e.pathInfo) return keluar_({ ok: true, waktu_server: Math.floor(Date.now() / 1000) });   // alat presensi meminta jam
-  return keluar_({ ok: true, aplikasi: 'Studio Kontemplasi CBT', versi: VERSI, sekolah: ss_().getName(), waktu: new Date().toISOString() });
+  return keluar_({ ok: true, aplikasi: 'Studio Kontemplasi CBT', versi: VERSI, sekolah: ss_().getName(), waktu: new Date().toISOString(), waktu_server: Math.floor(Date.now() / 1000) });
 }
 function doPost(e) {
   let body = {};
@@ -419,7 +419,10 @@ const AKSI = {
   // guru / wakakur / pengawas
   publikasi: aksiPublikasi_, daftarPaket: aksiDaftarPaket_, paketDetail: aksiPaketDetail_, setujui: aksiSetujui_, aturPaket: aksiAturPaket_,
   tokenBaru: aksiTokenBaru_, monitor: aksiMonitor_, hasil: aksiHasil_,
-  // presensi kartu
+  // presensi kartu: endpoint dasar /exec untuk ESP32-C3/S3. 
+  // Operasi publik alat hanya bisa berhasil bila HMAC alat terdaftar benar.
+  // pathInfo /exec/rest/v1/rpc/... tetap diterima untuk kompatibilitas lama.
+  catat_tap: alatTap_, lapor_alat: alatLapor_,
   presensi: aksiPresensi_, alatPresensi: aksiAlatPresensi_, kartuPresensi: aksiKartuPresensi_,
   // orang tua
   ortu: aksiOrtu_
@@ -1005,7 +1008,11 @@ function analisis_(id) {
  * Alat tidak punya akun. Setiap permintaan ditandatangani dengan kunci alat (32 byte):
  *   catat_tap : tanda = hex(HMAC-SHA256(kunci, alat \n waktu \n nonce \n UID \n offline(1|0)))
  *   lapor_alat: tanda = hex(HMAC-SHA256(kunci, alat \n waktu \n versi \n antrean))
- * Alat mengirim POST JSON ke  <URL /exec>/rest/v1/rpc/catat_tap  (dan .../lapor_alat).
+ * Untuk koneksi tanpa login Google, gunakan POST tepat ke <URL /exec> dengan
+ *   { aksi: "catat_tap", p_alat, p_waktu, p_nonce, p_uid, p_offline, p_tanda }
+ *   { aksi: "lapor_alat", p_alat, p_waktu, p_versi, p_antrean, p_tanda }
+ * Request ke /exec/rest/v1/rpc/... tetap diterima sebagai fallback firmware lama,
+ * tetapi jalur pathInfo dapat tertolak sebelum doPost pada deployment tertentu.
  * UID kartu tidak pernah disimpan: KARTU berisi sidik = HMAC-SHA256(UID, pepper rahasia).
  * Kunci alat & pepper ada di Script Properties (tidak terlihat oleh orang yang membuka spreadsheet).
  * Tidak ada tap = "belum tercatat", BUKAN Alpa. S/I/A diisi wali kelas/kesiswaan/piket beserta alasan.
