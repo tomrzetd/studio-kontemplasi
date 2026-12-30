@@ -674,7 +674,22 @@ function route() {
   if (!S.guru || !GURU[S.guru]) { S.guru = null; renderNav(); pickGuru(); return; }
   renderNav(); closeDrawer();
   const k = (location.hash || '#beranda').slice(1);
-  if (window.Akun && !Akun.boleh(k)) { main.innerHTML = `<div class="page"><div class="card" style="max-width:520px"><h2>Tidak ada akses</h2><p>Halaman ini khusus untuk peran tertentu (mis. wakakur atau admin). Hubungi admin sekolah bila Anda perlu akses.</p><a class="btn sm2" href="#beranda">Kembali ke beranda</a></div></div>`; return; }
+  if (window.Akun && !Akun.boleh(k)) {
+    const hak=Akun.infoAkses(k);
+    const judul=NAV.flatMap(([,items])=>items).find(([key])=>key===k)?.[1]||'Halaman ini';
+    const kembali=['beranda','jadwal','kanvas','prota','akun'].filter(x=>x!==k&&Akun.boleh(x))
+      .map(x=>{const teks=NAV.flatMap(([,items])=>items).find(([key])=>key===x)?.[1]||x;
+        return '<a class="btn sm2" href="#'+x+'">'+esc(teks)+'</a>';}).join('');
+    main.innerHTML='<div class="page"><section class="card" style="max-width:620px;margin:auto">'+
+      '<span class="chip warn">Akses dibatasi sesuai peran</span><h2 style="margin-top:14px">Halaman '+esc(judul)+' belum tersedia untuk akun ini</h2>'+
+      '<p>Anda masuk sebagai <b>'+esc(hak.username)+'</b> dengan peran: <b>'+
+      esc(hak.roleLabels.join(', ')||'Belum ditugaskan')+'</b>.</p>'+
+      '<p>Untuk membuka halaman ini diperlukan salah satu peran: <b>'+
+      esc(hak.requiredLabels.join(' / '))+'</b>.</p>'+
+      '<p class="note">Ini pembatasan akses yang disengaja, bukan kegagalan login. Jika tugas Anda memang membutuhkan halaman ini, hubungi operator sekolah untuk memeriksa penugasan akun.</p>'+
+      '<div class="row" style="margin-top:18px">'+kembali+'</div></section></div>';
+    return;
+  }
   if (k === 'kanvas' && window.Kanvas) { Kanvas.mount(main); return; }
   const v = VIEWS[k] || VIEWS.beranda;
   main.innerHTML = v[0](); if (v[1]) v[1]();
