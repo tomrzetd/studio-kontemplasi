@@ -130,6 +130,14 @@ Akun dan peran memakai database induk yang sudah ada (orang tua masuk dengan NIS
 - **Dengan server sekolah**: Studio dibuka dengan layar **Masuk**. Alamat server cukup diisi sekali (atau bagikan tautan `…/studio-kontemplasi/?s=<ID deployment>`). Menu menyesuaikan peran: *Auto Jadwal* untuk wakakur/admin, *Data Guru* untuk wakakur/kepsek/admin, dan seterusnya. Akun, server, sinkron data, dan tautan berbagi ada di menu **Akun → Akun & server**.
 - **Mode demo** (tanpa server): di layar Masuk pilih *Buka mode demo* untuk mencoba semua fitur dengan data contoh fiktif.
 
+## Pengalaman Kanvas RPM pada HP — v0.7.2
+
+Studio kini menggunakan **Mode Daftar** secara otomatis pada layar HP (lebar sampai 700 px). Formulir setiap node RPM tampil satu per satu dengan huruf dan kontrol yang nyaman disentuh, tombol sebelumnya/berikutnya, serta pilihan tambah bagian. Anda bisa kembali ke **Kanvas bebas** untuk melihat seluruh sambungan dan mengatur posisi node.
+
+Mode Daftar **bukan salinan RPM**: keduanya mengedit data dan model graf yang sama, sehingga perubahan identitas, profil kelas, tujuan pembelajaran, dan asesmen tidak perlu diketik ulang. Penyimpanan tetap menggunakan data perangkat yang sudah dipakai sebelumnya. Buka **Dokumen RPM** untuk meninjau dan mengekspor hasil.
+
+Jika halaman seperti Auto Jadwal dibatasi, Studio kini menunjukkan **peran akun saat ini**, peran yang dibutuhkan, dan tautan ke halaman yang boleh diakses. Pembatasan ini melindungi penugasan sekolah; bukan berarti kata sandi atau koneksi gagal.
+
 ## Database sekolah: pilihan sederhana hari ini, jalur profesional di masa depan
 
 **Implementasi sekarang adalah Google Spreadsheet sebagai penyimpanan data sekolah, dengan Google Apps Script sebagai backend/API.** Pendekatan ini membantu sekolah mencoba sistem dengan infrastruktur yang familier dan tanpa harus langsung mengelola server database khusus. Data induk, akun, CBT dan presensi berada pada Spreadsheet milik sekolah; fitur perencanaan dan bank soal tertentu tersimpan secara lokal pada perangkat guru.
