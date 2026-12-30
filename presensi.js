@@ -22,7 +22,7 @@
     if (!r.ok) { P.galat = r.pesan || 'Gagal memuat.'; } else {
       P.hak = r.hak; P.tanggal = r.hariIni || P.tanggal;
       P.kelas = P.kelas || (r.hak.lihat[0] || (r.hak.dampingan ? '@dampingan' : ''));
-      P.kartuKelas = P.kartuKelas || r.hak.kartu[0] || '';
+      P.kartuKelas = P.kartuKelas || r.hak.kartu.find(k => (r.hak.jumlahKartuKelas || {})[k] > 0) || r.hak.kartu[0] || '';
       P.dari = awalSemester(P.tanggal); P.sampai = P.tanggal;
       if (!r.hak.lihat.length && !r.hak.dampingan) P.tab = r.hak.alat ? 'alat' : 'harian';
       if (P.kelas) await muatHarian(false);
@@ -153,10 +153,11 @@
   }
   function vKartu() {
     const H = P.hak, d = P.kartuData;
-    const tool = `<div class="tool"><div class="fld"><label for="kk">Kelas</label><select id="kk">${opsiKelas(H.kartu, P.kartuKelas)}</select></div><button class="btn sm2" id="kr">Muat ulang</button></div>`;
+    const tool = `<div class="tool"><div class="fld"><label for="kk">Kelas</label><select id="kk">${H.kartu.map(k => `<option value="${esc(k)}" ${k === P.kartuKelas ? "selected" : ""}>${esc(k)}${H.jumlahKartuKelas ? ` (${H.jumlahKartuKelas[k] || 0} siswa)` : ""}</option>`).join("")}</select></div><button class="btn sm2" id="kr">Muat ulang</button></div>`;
     if (!d) { if (P.kartuKelas) muatKartu(); return tool + '<p>Memuat…</p>'; }
     if (d.memuat) return tool + '<p>Memuat…</p>';
     if (d.galat) return tool + `<p class="danger">${esc(d.galat)}</p>`;
+    if (!d.siswa.length) return tool + '<p>Belum ada murid aktif di kelas ini. Pilih kelas lain atau periksa data siswa.</p>';
     const n = d.siswa.filter(s => s.kartu).length;
     const rows = d.siswa.map((s, i) => `<tr><td class="n">${s.absen || i + 1}</td><td><b>${esc(s.nama)}</b></td><td>${s.kartu ? '<span class="chip ok">Terdaftar</span>' : '<span class="chip">Belum</span>'}</td>
       <td><div class="row" style="gap:6px;margin:0"><button class="btn sm2 ${s.kartu ? '' : 'pri'}" data-tempel="${esc(s.id)}">${s.kartu ? 'Ganti (tempel)' : 'Tempel di alat'}</button><button class="btn sm2" data-uid="${esc(s.id)}">Ketik UID</button>${s.kartu ? `<button class="btn sm2 danger" data-cabut="${esc(s.id)}">Cabut</button>` : ''}</div></td></tr>`).join('');
@@ -164,8 +165,11 @@
       <div class="scroll"><table class="tbl"><thead><tr><th>No</th><th>Nama</th><th>Kartu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   async function muatKartu() {
-    P.kartuData = { memuat: true, siswa: [] };
-    const r = await api({ aksi: 'presensi', op: 'harian', kelas: P.kartuKelas, tanggal: hariIni() });
+    const pending = P.kartuData = { memuat: true, siswa: [] };
+    const kelas = P.kartuKelas;
+    const r = await api({ aksi: 'presensi', op: P.hak.jumlahKartuKelas ? 'daftarKartu' : 'harian', kelas, tanggal: hariIni() });
+    if (pending !== P.kartuData || kelas !== P.kartuKelas) return;
+    if (r.ok && P.hak.jumlahKartuKelas) P.hak.jumlahKartuKelas[kelas] = r.siswa.length;
     P.kartuData = r.ok ? r : { galat: r.pesan };
     if (location.hash === '#presensi') route();
   }
@@ -284,25 +288,50 @@
     if (!r.ok) return App.toast(r.pesan);
     if (!r.alat.length) return App.toast('Belum ada alat aktif. Minta kesiswaan/admin menambah alat.');
     const ov = App.dialog(`Daftarkan kartu ${s.nama}`, `<div class="fld"><label for="ta">Alat</label><select id="ta">${r.alat.map(a => `<option value="${esc(a.id)}">${esc(a.nama)} (${esc(a.id)})</option>`).join('')}</select></div><p id="tst" class="sm">Tekan Mulai, lalu minta murid menempelkan kartunya di alat tersebut dalam 90 detik.</p>`, [['Mulai', async ov => {
-      const alat = $('#ta', ov).value, st = $('#tst', ov), btn = ov.querySelector('[data-a="0"]'); btn.disabled = true;
+      const pilih = $('#ta', ov), alat = pilih.value, st = $('#tst', ov), btn = ov.querySelector('[data-a="0"]');
+      pilih.disabled = btn.disabled = true;
+      st.textContent = 'Menyiapkan alat. Tunggu petunjuk sebelum menempelkan kartu.';
+      const pulih = pesan => { st.textContent = pesan; pilih.disabled = btn.disabled = false; };
       const m = await api({ aksi: 'kartuPresensi', op: 'mulai', alat, siswa: s.id });
-      if (!m.ok) { btn.disabled = false; return st.textContent = m.pesan; }
+      if (!m.ok) return pulih(m.pesan);
       const akhir = Date.now() + m.berlaku * 1000;
-      const cek = async () => {
-        if (!document.body.contains(ov)) { api({ aksi: 'kartuPresensi', op: 'batal', alat }); return; }
-        const sisa = Math.round((akhir - Date.now()) / 1000);
-        if (sisa <= 0) { st.innerHTML = '<span class="danger">Waktu habis. Tekan Mulai lagi.</span>'; btn.disabled = false; return; }
-        st.innerHTML = `<b>Tempelkan kartu sekarang…</b> (${sisa} dtk)`;
-        const c = await api({ aksi: 'kartuPresensi', op: 'cek', alat, siswa: s.id });
-        if (c.ok && c.selesai) {
-          if (c.hasil === 'terdaftar') { ov.remove(); App.toast('Kartu terdaftar untuk ' + s.nama); P.kartuData = null; route(); }
-          else { st.innerHTML = `<span class="danger">${c.hasil === 'kartu_terpakai' ? 'Kartu ini sudah dipakai murid lain.' : 'Gagal: ' + esc(c.hasil)}</span>`; btn.disabled = false; }
+      let selesai = false, timer, polling;
+      const berhenti = () => { selesai = true; clearInterval(timer); clearTimeout(polling); };
+      const hitung = () => {
+        if (!document.body.contains(ov)) {
+          berhenti();
+          api({ aksi: 'kartuPresensi', op: 'batal', alat, sesi: m.sesi });
           return;
         }
-        setTimeout(cek, 2500);
+        const sisa = Math.ceil((akhir - Date.now()) / 1000);
+        st.textContent = sisa > 0 ? 'Tempelkan kartu sekali, lalu angkat. Menunggu konfirmasi (' + sisa + ' dtk).' : 'Memeriksa hasil terakhir…';
       };
-      cek();
-    }], ['Tutup', ov => ov.remove()]]);
+      const cek = async () => {
+        if (selesai) return;
+        const terakhir = Date.now() >= akhir;
+        const c = await api({ aksi: 'kartuPresensi', op: 'cek', alat, siswa: s.id, sesi: m.sesi });
+        if (selesai || !document.body.contains(ov)) return;
+        if (c.ok && c.selesai) {
+          berhenti();
+          if (c.hasil === 'terdaftar') {
+            s.kartu = true;
+            ov.remove();
+            App.toast('Kartu terdaftar untuk ' + s.nama);
+            route();
+          } else pulih(c.hasil === 'kartu_terpakai' ? 'Kartu ini sudah dipakai murid lain.' : 'Gagal. ' + c.hasil);
+          return;
+        }
+        if (terakhir || (!c.ok && c.pesan && c.pesan.includes('Sesi berakhir'))) {
+          berhenti();
+          pulih(c.pesan || 'Waktu habis. Periksa daftar sebelum mencoba lagi.');
+          return;
+        }
+        polling = setTimeout(cek, c.ok ? 800 : 2500);
+      };
+      timer = setInterval(hitung, 500);
+      hitung();
+      if (!selesai) polling = setTimeout(cek, 750);
+    }]]);
   }
   function ketikUid(s) {
     const ov = App.dialog(`UID kartu ${s.nama}`, `<div class="fld"><label for="tu">UID (heksadesimal 8/14/20 digit)</label><input id="tu" placeholder="04A1B2C3" autocomplete="off" spellcheck="false"></div><p class="note">UID bisa dibaca dengan aplikasi NFC di HP, pembaca USB, atau firmware uji kartu. Pemisah “:” atau spasi boleh.</p>`, [['Simpan', async ov => {
