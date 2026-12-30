@@ -8,7 +8,7 @@ Studio Kontemplasi Guru adalah aplikasi web progresif (PWA) yang membantu kepala
 
 > *Teknologi pendidikan tidak menjadi berharga hanya karena terlihat canggih. Nilainya lahir ketika satu pekerjaan menjadi lebih ringan, satu keputusan lebih jernih, atau satu anak memperoleh perhatian lebih baik.*
 
-**Gratis · Open source (MIT) · PWA di komputer dan HP · Data contoh seluruhnya fiktif**
+**Gratis · Berlisensi MIT · PWA di komputer dan HP · Data contoh seluruhnya fiktif**
 
 ## Nilai, fitur, dan kemudahan bagi setiap pengguna
 
@@ -175,7 +175,7 @@ Membuka `index.html` langsung (`file://`) tidak disarankan: daftar CP dan mode o
 
 1. Push repo ini ke GitHub.
 2. **Settings → Pages → Deploy from a branch**, pilih `main` dan folder `/ (root)`.
-3. Buka `https://<username>.github.io/<nama-repo>/`, lalu instal sebagai aplikasi.
+3. Jika halaman **telah aktif dan dapat diakses** sesuai setelan privasi repository, buka alamat Pages yang ditampilkan GitHub, lalu instal sebagai aplikasi. Pada repository private, build berhasil tidak otomatis membuktikan Pages publik.
 
 ## Menyesuaikan untuk sekolah Anda
 
@@ -226,7 +226,7 @@ docs/PRESENSI-MIFARE.md   presensi kartu: hak, pemasangan, protokol alat
 
 ## Mendukung perjalanan pengembangan
 
-Studio Kontemplasi tetap **gratis dan terbuka**. Dukungan sepenuhnya **sukarela**: bukan syarat untuk login, menggunakan fitur, mengunduh kode, atau memperoleh pembaruan. Melaporkan bug, berbagi kepada rekan guru, dan mengusulkan penyempurnaan juga merupakan dukungan yang sama berharganya.
+Studio Kontemplasi tetap **gratis dan berlisensi MIT**. Repository mungkin belum dibuka untuk akses publik; hal itu tidak mengubah sifat sukarela dukungan. Dukungan sepenuhnya **sukarela**: bukan syarat untuk login, menggunakan fitur, mengunduh kode, atau memperoleh pembaruan. Melaporkan bug, berbagi kepada rekan guru, dan mengusulkan penyempurnaan juga merupakan dukungan yang sama berharganya.
 
 Bagi yang berkenan ikut menjaga keberlanjutan pengembangan, tersedia dua kanal dukungan **pribadi pengembang**, bukan rekening sekolah atau dinas. Dukungan membantu pengujian perangkat, pengadaan komponen, dokumentasi, pemeliharaan dan eksplorasi fitur baru.
 
