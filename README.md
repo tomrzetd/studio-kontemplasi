@@ -1,12 +1,35 @@
 # Studio Kontemplasi Guru
 
-Ruang kerja digital untuk guru SMP: kalender dan minggu efektif, jadwal, CP 2025, Prota–Promes, dan **Kanvas RPM** untuk menyusun Rencana Pembelajaran Mendalam. Dilengkapi **database induk sekolah** di Google Spreadsheet (guru, mapel, kelas, siswa, jadwal, kalender, akun & peran), **bank soal & ujian CBT**, dan **portal orang tua**. Berikutnya: kanal komunikasi sekolah, buku kerja Guru Wali, dan aplikasi Android CBT.
+### Satu ruang kerja yang menyatukan perencanaan, asesmen, layanan sekolah, dan keluarga
 
-- Aplikasi web progresif (PWA), bisa dipasang di HP/laptop dan berjalan **tanpa internet**.
-- **Tanpa server** untuk fitur inti: data tersimpan di browser perangkat masing-masing.
-- Gratis dan terbuka (lisensi MIT).
+**Bukan sekadar memindahkan administrasi ke layar. Studio Kontemplasi berusaha mengembalikan waktu dan perhatian kepada hal terpenting dalam pendidikan: manusia yang sedang belajar.**
 
-> **Data contoh.** Sekolah di repo ini adalah **SMP Negeri Contoh** dan semua nama guru adalah **fiktif**. Ganti isi `data.js` dengan data sekolah Anda sendiri.
+Studio Kontemplasi Guru adalah aplikasi web progresif (PWA) yang membantu kepala sekolah, wakasek kurikulum, guru, petugas piket, operator, dan orang tua menjalankan peran mereka melalui alur yang lebih tertata. Dari CP–Prota–Promes dan Rencana Pembelajaran Mendalam sampai CBT dan presensi kartu, setiap fitur dirancang untuk mengurangi pekerjaan berulang, memperjelas informasi, dan menyambungkan proses yang sebelumnya tersebar.
+
+> *Teknologi pendidikan tidak menjadi berharga hanya karena terlihat canggih. Nilainya lahir ketika satu pekerjaan menjadi lebih ringan, satu keputusan lebih jernih, atau satu anak memperoleh perhatian lebih baik.*
+
+**Gratis · Open source (MIT) · PWA di komputer dan HP · Data contoh seluruhnya fiktif**
+
+## Nilai, fitur, dan kemudahan bagi setiap pengguna
+
+| Pengguna | Nilai yang didapatkan | Fitur yang memudahkan |
+| --- | --- | --- |
+| **Kepala sekolah** | Memantau ritme sekolah dan memperoleh informasi untuk pengambilan keputusan | Agenda sekolah, jadwal, data induk, presensi lintas kelas |
+| **Wakasek bidang kurikulum** | Menyusun pekerjaan kurikulum lebih sistematis dan mengurangi pengulangan | Kalender efektif, auto jadwal, CP, Prota–Promes, peninjauan/persetujuan paket asesmen |
+| **Guru mata pelajaran** | Lebih banyak waktu untuk pembelajaran dan refleksi | Jadwal pribadi, Kanvas RPM, bank soal, impor DOCX, CBT dan analisis hasil |
+| **Guru piket / kesiswaan** | Melihat kedatangan dan kepulangan siswa tanpa menyusun rekap dari nol | Presensi kartu, koreksi beralasan, rekap, **Monitor Tap Piket** dengan pemberitahuan visual |
+| **Wali kelas, guru BK, guru wali** | Menguatkan tindak lanjut dari informasi kehadiran dan perkembangan murid | Presensi sesuai hak; fitur Guru Wali yang lebih lengkap masih dalam roadmap |
+| **Operator sekolah** | Administrasi dan pengaturan akses lebih terpusat | Database sekolah, akun, hak peran, sinkronisasi, pengaturan alat dan kartu sesuai wewenang |
+| **Orang tua** | Mengikuti kegiatan dan perkembangan anak lebih mudah | Portal keluarga: NISN + PIN, kehadiran, jadwal, pengumuman, nilai asesmen yang dibagikan |
+
+**Kemudahan yang dituju:** pengguna tidak harus membuka semua menu. Tampilan dan akses disesuaikan dengan tanggung jawabnya.
+
+## Apa yang sudah bisa dilakukan?
+
+Perencanaan pembelajaran inti seperti kalender, jadwal, CP, Prota–Promes dan Kanvas RPM dapat dipakai di perangkat. Fitur sekolah yang melibatkan akun, CBT, presensi MIFARE dan portal orang tua menggunakan server Apps Script dan membutuhkan sambungan jaringan. Jangan menyamakan kemampuan offline PWA dengan offline seluruh layanan.
+
+**Status fitur:** ✅ telah diimplementasikan dalam kode, belum tentu telah diuji pada setiap lingkungan sekolah · 🛠️ masih dirancang.
+
 
 ## Fitur
 
@@ -43,6 +66,8 @@ Peran pengguna dan hak aksesnya: [apps-script/README.md → Peran & hak akses](a
 Halaman [`ortu/`](ortu/): masuk dengan **NISN anak + PIN**, lalu melihat **kehadiran** (hari ini, rekap semester, riwayat), wali kelas & guru wali, jadwal pelajaran anak, agenda sekolah, hasil ujian yang dibagikan guru (per TP), dan pengumuman. Orang tua bisa mengganti PIN sendiri.
 
 ### ✅ Presensi kartu MIFARE
+
+Murid yang menempelkan kartu dapat memicu pembaruan data kehadiran pada server sekolah. **Monitor Tap Piket** menyediakan tab khusus petugas berwenang untuk melihat transaksi semua kelas yang masuk ke Apps Script, dengan notifikasi visual pada web ketika tap baru muncul. Pengecekan dilakukan setiap sekitar **12 detik** saat monitor dan tab aktif: ini **polling**, bukan push instan. Firmware ESP32-C3 **tidak diubah** oleh fitur ini; keberhasilan tap nyata tetap bergantung pada kecocokan endpoint, redirect Apps Script dan konfigurasi perangkat.
 
 Murid menempelkan kartu di alat gerbang (ESP32-C3/S3 + RC522, firmware terpisah). Jam masuk/pulang dan keterlambatan tercatat di database sekolah; wali kelas melengkapi Sakit/Izin/Alpa; kesiswaan mengelola alat dan kartu; orang tua melihat kehadiran anak di portal. UID kartu tidak disimpan. Pemasangan & protokol alat: [docs/PRESENSI-MIFARE.md](docs/PRESENSI-MIFARE.md).
 
@@ -105,6 +130,38 @@ Akun dan peran memakai database induk yang sudah ada (orang tua masuk dengan NIS
 - **Dengan server sekolah**: Studio dibuka dengan layar **Masuk**. Alamat server cukup diisi sekali (atau bagikan tautan `…/studio-kontemplasi/?s=<ID deployment>`). Menu menyesuaikan peran: *Auto Jadwal* untuk wakakur/admin, *Data Guru* untuk wakakur/kepsek/admin, dan seterusnya. Akun, server, sinkron data, dan tautan berbagi ada di menu **Akun → Akun & server**.
 - **Mode demo** (tanpa server): di layar Masuk pilih *Buka mode demo* untuk mencoba semua fitur dengan data contoh fiktif.
 
+## Database sekolah: pilihan sederhana hari ini, jalur profesional di masa depan
+
+**Implementasi sekarang adalah Google Spreadsheet sebagai penyimpanan data sekolah, dengan Google Apps Script sebagai backend/API.** Pendekatan ini membantu sekolah mencoba sistem dengan infrastruktur yang familier dan tanpa harus langsung mengelola server database khusus. Data induk, akun, CBT dan presensi berada pada Spreadsheet milik sekolah; fitur perencanaan dan bank soal tertentu tersimpan secara lokal pada perangkat guru.
+
+~~~text
+Studio PWA / CBT / Portal Orang Tua
+                |
+                | login / akses / sinkronisasi
+                v
+         Google Apps Script
+                |
+                v
+          Google Spreadsheet
+     (guru, siswa, presensi, CBT)
+                ^
+                |
+       ESP32 + RC522 via API
+~~~
+
+Google Spreadsheet merupakan **backend tahap awal**, bukan mesin yang dirancang untuk volume transaksi tak terbatas. Pengembangan berikutnya dapat memindahkan data dan API secara bertahap ke **PostgreSQL, Supabase, atau database engine profesional** dengan migrasi terencana, otorisasi per sekolah, backup, pengujian konsistensi, dan pemeriksaan kompatibilitas perangkat. **Supabase belum menjadi backend production Studio Kontemplasi dan bukan fitur migrasi satu klik.** Sekolah tidak dipaksa migrasi sebelum kebutuhannya menuntut.
+
+### Notifikasi web petugas piket tanpa mengubah firmware
+
+- Masuk menggunakan akun yang mempunyai peran `piket` (bisa ditambahkan pada kolom Peran di sheet `GURU` dan disinkronkan sesuai mekanisme server) atau peran pemantau yang diizinkan.
+- Buka **Presensi kartu → Monitor tap · Piket**, lalu tekan **Mulai pemantauan** sebelum siswa melakukan tap.
+- Setelah firmware yang sudah kompatibel berhasil mengirim transaksi ke backend, muncul daftar aktivitas dan toast transaksi baru pada web. Pendeteksian awal tidak akan mengulang notifikasi untuk data historis.
+- Web melakukan pengecekan sekitar **12 detik** selama tab aktif. **Tidak ada push instan ke HP**, dan tidak ada notifikasi jika browser ditutup.
+- Operasi `presensi / pantauTap` membutuhkan kode `apps-script/Code.gs` terbaru dan **Deploy → Manage deployments → Edit → New version**; mengubah file GitHub saja tidak memperbarui deployment Apps Script yang sudah ada.
+- Tanpa perubahan firmware berarti **tidak melakukan flash baru**. Namun firmware Cikaracak Hadir yang masih ditujukan ke Supabase belum tentu dapat mengirim ke Apps Script hanya dengan mengganti alamat server: ikuti pemeriksaan redirect 302, panjang URL, timeout, dan format HMAC pada [panduan MIFARE](docs/PRESENSI-MIFARE.md).
+
+**Untuk video promosi:** rekam tap perangkat fisik hanya setelah statusnya terbukti tercatat di `TAP`/`PRESENSI`. Jika memakai [Promo Lab](promo/README.md), beri label **Simulasi Fiktif** agar tidak tertukar dengan uji hardware sesungguhnya.
+
 ## Menjalankan
 
 ```bash
@@ -157,15 +214,33 @@ docs/PRESENSI-MIFARE.md   presensi kartu: hak, pemasangan, protokol alat
 - Repo ini tidak berisi data murid, NIP, atau nama guru asli. Daftar peserta contoh di `Code.gs` sepenuhnya fiktif.
 - Fitur yang butuh server (database induk, CBT, portal orang tua) memakai Spreadsheet **milik sekolah sendiri**. Sandi & PIN disimpan sebagai hash; kunci rahasia tidak pernah ditaruh di berkas yang dibuka browser.
 
-## Dukung pengembang
+## Di balik Studio Kontemplasi
 
-Studio Kontemplasi gratis untuk sekolah mana pun, dan semua fiturnya tetap gratis. Dukungan sifatnya sukarela, tidak membuka fitur tambahan, dan tidak pernah ditampilkan di dalam aplikasi yang dipakai murid. Berbagi aplikasi ini ke rekan guru dan mengirim masukan juga sudah sangat membantu.
+*Saya memulai Studio Kontemplasi dengan pertanyaan yang sederhana: bagaimana jika waktu yang selama ini habis untuk berpindah-pindah berkas dapat dikembalikan kepada perjumpaan seorang guru dengan peserta didiknya?*
 
-Kalau Bapak/Ibu ingin ikut membantu biaya perangkat uji dan hosting, dukungan bisa dikirim lewat QRIS pribadi pengembang berikut. QRIS ini bukan rekening sekolah atau dinas. Berapa pun jumlahnya, terima kasih banyak.
+*Proses membangunnya menuntut banyak upaya: merapikan logika jadwal, menghubungkan perencanaan dan asesmen, menyelaraskan akses kepala sekolah dengan kebutuhan guru, mencoba pembacaan kartu, merunut kegagalan, lalu menguji kembali langkah-langkah kecil yang kadang tidak terlihat dalam demo.*
 
-<p align="center"><img src="docs/gambar/qris-dukungan.png" alt="QRIS dukungan pengembang Studio Kontemplasi" width="260"></p>
+*Kontemplasi bukan berarti berhenti bekerja. Ia adalah kesediaan memeriksa ulang apakah teknologi yang kita bangun sungguh membantu, atau hanya menambah kerumitan baru. Setiap perbaikan menjadi bermakna ketika layanan sekolah terasa lebih mudah, guru memiliki ruang untuk mendampingi, dan orang tua mendapat informasi yang layak dipercaya.*
 
-Nama penerima di aplikasi pembayaran harus **Kamonesan, Apps & Embedde**, NMID **ID1026641975259**. Kalau yang muncul berbeda, jangan lanjutkan pembayaran dan kabari kami lewat Issue.
+*Studio Kontemplasi belum selesai, dan justru di situlah perjalanan pengembangannya berlanjut.*
+
+## Mendukung perjalanan pengembangan
+
+Studio Kontemplasi tetap **gratis dan terbuka**. Dukungan sepenuhnya **sukarela**: bukan syarat untuk login, menggunakan fitur, mengunduh kode, atau memperoleh pembaruan. Melaporkan bug, berbagi kepada rekan guru, dan mengusulkan penyempurnaan juga merupakan dukungan yang sama berharganya.
+
+Bagi yang berkenan ikut menjaga keberlanjutan pengembangan, tersedia dua kanal dukungan **pribadi pengembang**, bukan rekening sekolah atau dinas. Dukungan membantu pengujian perangkat, pengadaan komponen, dokumentasi, pemeliharaan dan eksplorasi fitur baru.
+
+### QRIS Kamonesan
+
+<p align="center"><img src="docs/gambar/qris-dukungan.png" alt="QRIS dukungan sukarela Studio Kontemplasi melalui Kamonesan" width="260"></p>
+
+Pastikan penerima di aplikasi pembayaran adalah **Kamonesan, Apps & Embedde** (Kuningan), NMID **ID1026641975259**. Jika berbeda, jangan lanjutkan transaksi.
+
+### PayPal
+
+**[Dukung pengembangan melalui PayPal](https://www.paypal.com/donate/?business=jatihisivalley%40gmail.com&currency_code=USD)**
+
+*Tidak ada ukuran kecil bagi sebuah kontribusi yang lahir dari apresiasi. Terima kasih untuk setiap masukan, pengujian, dan kesempatan menjadikan karya ini lebih berguna.*
 
 ## Proyek terkait
 
