@@ -11,6 +11,7 @@ on:
       - 'sw.js'
       - 'CHANGELOG.md'
       - 'tests/presensi-monitor.test.mjs'
+      - 'tests/apps-script-device-router.test.mjs'
       - 'presensi.js'
       - 'apps-script/Code.gs'
       - 'README.md'
@@ -26,6 +27,7 @@ on:
       - 'sw.js'
       - 'CHANGELOG.md'
       - 'tests/presensi-monitor.test.mjs'
+      - 'tests/apps-script-device-router.test.mjs'
       - 'presensi.js'
       - 'apps-script/Code.gs'
       - 'README.md'
@@ -44,5 +46,7 @@ jobs:
         run: node promo/smoke.mjs
       - name: Test notifikasi monitor piket dan sintaks server
         run: node tests/presensi-monitor.test.mjs
+      - name: Test routing ESP32 via Apps Script root /exec
+        run: node tests/apps-script-device-router.test.mjs
       - name: Test editor RPM mode daftar dan pembatasan hak peran
         run: node tests/mobile-rpm-access.test.mjs

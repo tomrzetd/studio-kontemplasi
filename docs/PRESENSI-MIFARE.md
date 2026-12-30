@@ -1,13 +1,13 @@
 # Presensi kartu MIFARE
 
-Murid menempelkan kartu MIFARE (13,56 MHz) di alat yang dipasang di gerbang. Alat mengirim tap ke server sekolah (Google Apps Script, `apps-script/Code.gs` v0.7.0). Jam masuk dan pulang tercatat otomatis. Wali kelas melengkapi Sakit, Izin, Alpa, atau Dispensasi. Orang tua melihat kehadiran anak di portal orang tua.
+Murid menempelkan kartu MIFARE (13,56 MHz) di alat yang dipasang di gerbang. Alat mengirim tap ke server sekolah (Google Apps Script, `apps-script/Code.gs` v0.7.3). Jam masuk dan pulang tercatat otomatis. Wali kelas melengkapi Sakit, Izin, Alpa, atau Dispensasi. Orang tua melihat kehadiran anak di portal orang tua.
 
 > **Firmware alat tidak termasuk repositori ini.** Alat memakai firmware *Cikaracak Hadir* (ESP32-C3/S3 + RC522 + layar ST7789) dari proyek terpisah. Dokumen ini hanya menjelaskan protokol komunikasi alat ↔ server agar firmware apa pun yang mengikutinya bisa dipakai.
 
 ## Alur
 
 ```
-kartu ──► alat (UID) ──HMAC──► POST <URL /exec>/rest/v1/rpc/catat_tap ──► sheet PRESENSI
+kartu ──► alat (UID) ──HMAC──► POST <URL /exec> + aksi:catat_tap ──► sheet PRESENSI
                                                                               │
           Studio › Presensi kartu (wali kelas, kesiswaan, piket, guru) ◄──────┤
           Portal orang tua › Kehadiran ◄──────────────────────────────────────┘
@@ -128,12 +128,14 @@ Tanggal dengan agenda berjenis **libur** di `KALENDER` (sesuai tingkat) tidak di
 
 ## Protokol alat (untuk pengembang firmware)
 
-Semua permintaan: `POST <URL /exec>/rest/v1/rpc/<fungsi>`, `Content-Type: application/json`. Server membaca bagian setelah `/exec` (`e.pathInfo`). Header lain diabaikan.
+**Firmware Cikaracak Hadir v0.4.1 dan lebih baru:** gunakan **POST langsung ke URL Web App `/exec`**, tanpa menambahkan `/rest/v1/rpc/`. Gunakan header `Content-Type: text/plain;charset=utf-8` dan body JSON dengan `aksi` bernilai `catat_tap` atau `lapor_alat`. Tanda tangan HMAC tetap dihitung dari field `p_...`, tidak termasuk `aksi`.
+
+Jalur lama `POST <URL /exec>/rest/v1/rpc/<fungsi>` masih ditangani bila Google meneruskannya ke `doPost(e.pathInfo)`, tetapi pada sebagian deployment bisa menghasilkan **HTTP 401 atau HTML Drive “Halaman Tidak Ditemukan” sebelum kode dipanggil**. Karena itu jalur baru sengaja memakai endpoint root yang sama dengan login Studio.
 
 ### `catat_tap`
 
 ```json
-{ "p_alat": "AB12CD34", "p_uid": "04A1B2C3", "p_waktu": 1765600200,
+{ "aksi": "catat_tap", "p_alat": "AB12CD34", "p_uid": "04A1B2C3", "p_waktu": 1765600200,
   "p_nonce": "k3J9xQ2mP0aZ7cVb", "p_offline": false, "p_tanda": "<64 hex>" }
 ```
 
@@ -157,14 +159,14 @@ Jawaban:
 ### `lapor_alat` (tiap ±5 menit)
 
 ```json
-{ "p_alat": "AB12CD34", "p_waktu": 1765600200, "p_versi": "1.4.0", "p_antrean": 0, "p_tanda": "<64 hex>" }
+{ "aksi": "lapor_alat", "p_alat": "AB12CD34", "p_waktu": 1765600200, "p_versi": "1.4.0", "p_antrean": 0, "p_tanda": "<64 hex>" }
 ```
 
 `pesan = p_alat + "\n" + p_waktu + "\n" + p_versi + "\n" + p_antrean`. Jawaban: `{ "hasil": "ok" | "nonaktif" | "waktu_salah", "waktu_server": 1765600201, "alat": "Gerbang depan", "sekolah": "…" }`. `p_waktu` harus berselisih ≤ 300 detik dari jam server.
 
 ### Jam
 
-`GET <URL /exec>/rest/v1/` menjawab `{ "ok": true, "waktu_server": <detik Unix> }`. Header HTTP `Date` juga bisa dipakai.
+`GET <URL /exec>` menjawab `{ "ok": true, "waktu_server": <detik Unix> }`. Header HTTP `Date` juga bisa dipakai.
 
 ### Aksi untuk aplikasi (token login)
 
