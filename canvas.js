@@ -303,6 +303,125 @@ function mount(main) {
   evaluate(); renderAll(); renderMobile(); bindBar(); bindCanvas(); bindMobile();
   if (!A.CP()) A.loadCP().then(() => { if (V.g) { evaluate(); renderAll(); } });
 }
+// Mobile: tampilkan SATU node utuh, bukan mengecilkan seluruh graf ke 25%.
+// Model dan kabel yang sama tetap menjadi sumber kebenaran pada desktop & HP.
+function mobileSummary(n) {
+  const t=NT[n.type];
+  return n._err ? '<span class="danger">'+esc(n._err)+'</span>'
+    : (t.sum ? t.sum(n._out||{},n,n._in||{}) : '<span>Siap disunting</span>');
+}
+function renderMobile() {
+  if(!V.mobile || !V.g)return;
+  const nodes=V.g.nodes;
+  if(!nodes.some(n=>n.id===V.fokus))V.fokus=nodes[0]?.id||null;
+  const index=nodes.findIndex(n=>n.id===V.fokus),n=nodes[index];
+  if(!n){V.mobile.innerHTML='<p class="note">Belum ada node. Tambahkan di Kanvas bebas.</p>';return;}
+  const t=NT[n.type];
+  const incoming=V.g.wires.filter(w=>w.to[0]===n.id).map(w=>{
+    const origin=nodes.find(x=>x.id===w.from[0]);
+    return (origin?NT[origin.type].t:'Node')+' → '+w.to[1];
+  });
+  n._mfk=t.fk?t.fk(n._in||{}):'';
+  const nav=nodes.map((item,i)=>
+    '<button type="button" class="cv-step '+(item.id===n.id?'active':'')+
+    '" data-cv-focus="'+esc(item.id)+'" aria-current="'+(item.id===n.id?'step':'false')+
+    '"><small>'+String(i+1).padStart(2,'0')+'</small>'+esc(NT[item.type].t)+'</button>'
+  ).join('');
+  V.mobile.innerHTML=
+    '<header class="cv-mobile-head"><div><span class="note">MODE DAFTAR · EDITOR RPM</span>'+
+    '<h2>Susun tiap bagian dengan nyaman</h2>'+
+    '<p class="note">Pilih bagian, isi formulir, lalu lanjut. Data tetap disimpan pada kanvas RPM yang sama.</p>'+
+    '</div><span class="chip">'+(index+1)+' dari '+nodes.length+'</span></header>'+
+    '<nav class="cv-mobile-steps" aria-label="Pilih bagian RPM">'+nav+'</nav>'+
+    '<section class="cv-mobile-card"><div class="cv-mobile-card-head" style="border-color:'+CAT[t.cat]+'">'+
+    '<div><span class="note">Bagian '+(index+1)+' / '+nodes.length+'</span><h3>'+esc(t.t)+'</h3></div>'+
+    '<span class="chip">Masukan: '+incoming.length+'</span></div>'+
+    '<div class="cv-mobile-form nb" data-cv-editor="'+esc(n.id)+'">'+t.form(n,n._in||{})+'</div>'+
+    '<div class="cv-mobile-summary" data-cv-summary="'+esc(n.id)+'" aria-live="polite">'+mobileSummary(n)+'</div>'+
+    (incoming.length?'<p class="note">Terhubung dari: '+incoming.map(esc).join(', ')+'</p>':
+      '<p class="note">Belum ada kabel masukan. Sambungan dapat dikelola di Kanvas bebas.</p>')+
+    '<div class="cv-mobile-actions"><button type="button" class="btn sm2" id="cvprev" '+(index===0?'disabled':'')+
+    '>← Sebelumnya</button><button type="button" class="btn pri sm2" id="cvnext" '+
+    (index===nodes.length-1?'disabled':'')+'>Berikutnya →</button></div></section>'+
+    '<section class="cv-mobile-add"><label for="cvadd">Tambah bagian</label>'+
+    '<select id="cvadd"><option value="">+ Pilih jenis node…</option>'+
+    Object.entries(NT).map(([key,item])=>'<option value="'+esc(key)+'">'+esc(item.t)+'</option>').join('')+
+    '</select><p class="note">Untuk mengatur posisi dan kabel, gunakan <b>Kanvas bebas</b>.</p></section>';
+}
+function refreshMobile() {
+  if(!V.mobile||V.mode!=='list')return;
+  const n=V.g.nodes.find(x=>x.id===V.fokus);if(!n)return;
+  const summary=V.mobile.querySelector('[data-cv-summary]');
+  if(summary)summary.innerHTML=mobileSummary(n);
+  const t=NT[n.type],fk=t.fk?t.fk(n._in||{}):'';
+  const editor=V.mobile.querySelector('[data-cv-editor]');
+  if(editor&&fk!==n._mfk&&!editor.contains(document.activeElement)){
+    n._mfk=fk;editor.innerHTML=t.form(n,n._in||{});
+  }
+}
+function setMode(mode) {
+  V.mode=mode;
+  V.wrap.classList.toggle('cv-list-mode',mode==='list');
+  const btn=document.getElementById('gmode');
+  btn.textContent=mode==='list'?'↗ Kanvas bebas':'☷ Mode daftar';
+  btn.setAttribute('aria-pressed',String(mode==='list'));
+  if(mode==='list')renderMobile();
+  else requestAnimationFrame(()=>{applyView();drawWires();});
+}
+function simpanField(n,t,nodeEl) {
+  if(t.dataset.f){
+    const k=t.dataset.f;
+    n.f[k]=t.type==='checkbox'?t.checked:(t.type==='number'||t.type==='range')?+t.value:t.value;
+    if(t.type==='range'&&t.nextElementSibling)t.nextElementSibling.textContent=t.value;
+    if(n.type==='cp'&&(k==='m'||k==='fase')){
+      n.f.sel={};
+      const body=nodeEl.querySelector('.nb')||nodeEl;
+      body.innerHTML=NT.cp.form(n,n._in||{});
+    }
+  }else if(t.dataset.sel)n.f.sel={...n.f.sel,[t.dataset.sel]:t.checked};
+  else return;
+  change(n);
+}
+function bindMobile() {
+  const el=V.mobile;
+  const fokus=id=>{
+    if(!V.g.nodes.some(n=>n.id===id))return;
+    V.fokus=id;renderMobile();el.scrollTop=0;
+  };
+  el.addEventListener('click',e=>{
+    const b=e.target.closest('[data-cv-focus]');if(b){fokus(b.dataset.cvFocus);return;}
+    const i=V.g.nodes.findIndex(n=>n.id===V.fokus);
+    if(e.target.closest('#cvprev')&&i>0){fokus(V.g.nodes[i-1].id);return;}
+    if(e.target.closest('#cvnext')&&i<V.g.nodes.length-1){fokus(V.g.nodes[i+1].id);return;}
+    const act=e.target.closest('[data-act]');if(!act)return;
+    const n=V.g.nodes.find(n=>n.id===V.fokus);if(!n)return;
+    if(act.dataset.act==='draf'){
+      draftTP(n);
+      const field=el.querySelector('[data-f="teks"]');if(field)field.value=n.f.teks;
+      change(n);
+    }
+    if(act.dataset.act==='buka')openDoc();
+  });
+  el.addEventListener('change',e=>{
+    if(e.target.id==='cvadd'){
+      const type=e.target.value;if(!NT[type])return;
+      const y=Math.max(0,...V.g.nodes.map(n=>n.y))+560;
+      const n={id:uid(),type,x:40,y,f:NT[type].def()};
+      V.g.nodes.push(n);V.fokus=n.id;
+      V.g.upd=Date.now();evaluate();renderAll();renderMobile();A.save();
+      return;
+    }
+    const editor=e.target.closest('[data-cv-editor]');
+    const n=editor&&V.g.nodes.find(n=>n.id===editor.dataset.cvEditor);
+    if(n)simpanField(n,e.target,editor);
+  });
+  el.addEventListener('input',e=>{
+    if(!e.target.matches('input[type=range],textarea,input:not([type])'))return;
+    const editor=e.target.closest('[data-cv-editor]');
+    const n=editor&&V.g.nodes.find(n=>n.id===editor.dataset.cvEditor);
+    if(n)simpanField(n,e.target,editor);
+  });
+}
 function applyView() { const v = V.g.view; V.world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; }
 function nodeHTML(n) {
   const t = NT[n.type];
