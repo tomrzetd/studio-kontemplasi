@@ -284,20 +284,23 @@ function evaluate() {
 }
 
 /* ---------- tampilan kanvas ---------- */
-const V = { g: null, el: null, world: null, svg: null, pend: null };
+const V = { g: null, el: null, world: null, svg: null, pend: null, wrap: null, mobile: null, mode: null, fokus: null };
 function mount(main) {
   V.g = current();
+  if (!V.mode) V.mode = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'graph';
+  if (!V.g.nodes.some(n => n.id === V.fokus)) V.fokus = V.g.nodes[0]?.id || null;
   const S = A.S(), gs = graphsOf();
-  main.innerHTML = `<div class="cvwrap"><div class="cvbar">
+  main.innerHTML = `<div class="cvwrap ${V.mode === 'list' ? 'cv-list-mode' : ''}"><div class="cvbar">
    <select id="gsel" aria-label="Kanvas">${gs.map(g => opt(g.id, V.g.id, g.nama)).join('')}</select>
    <select id="gnew" aria-label="Kanvas baru"><option value="">+ Kanvas baru dari preset…</option>${opt('auto', '', 'Otomatis (model dipilih dari kondisi)')}${Object.entries(MODELS).map(([k, m]) => opt(k, '', m.nama)).join('')}</select>
    <input id="gname" value="${esc(V.g.nama)}" aria-label="Nama kanvas" style="flex:1;min-width:160px;min-height:38px">
-   <button class="btn sm2" id="gadd">+ Node</button><button class="btn sm2" id="gfit">Pas layar</button><button class="btn sm2" id="gdel">Hapus kanvas</button><button class="btn pri sm2" id="gdoc">Dokumen RPM</button></div>
+   <button type="button" class="btn sm2" id="gmode" aria-pressed="${V.mode === 'list'}">${V.mode === 'list' ? '↗ Kanvas bebas' : '☷ Mode daftar'}</button><button class="btn sm2" id="gadd">+ Node</button><button class="btn sm2" id="gfit">Pas layar</button><button class="btn sm2" id="gdel">Hapus kanvas</button><button class="btn pri sm2" id="gdoc">Dokumen RPM</button></div>
    <div class="cv" id="cv"><div class="world" id="world"><svg class="wires" id="wires" width="4000" height="3000"></svg></div>
    <div class="pal" id="pal">${Object.entries(NT).map(([k, t]) => `<button data-add="${k}"><i style="background:${CAT[t.cat]}"></i>${esc(t.t)}</button>`).join('')}</div>
-   <div class="zoom"><button id="zo" aria-label="Perkecil">−</button><button id="zi" aria-label="Perbesar">+</button></div></div></div>`;
+   <div class="zoom"><button id="zo" aria-label="Perkecil">−</button><button id="zi" aria-label="Perbesar">+</button></div></div><div class="cvmobile" id="cvmobile" aria-label="Editor RPM mode daftar"></div></div>`;
+  V.wrap = main.querySelector('.cvwrap'); V.mobile = document.getElementById('cvmobile');
   V.el = document.getElementById('cv'); V.world = document.getElementById('world'); V.svg = document.getElementById('wires');
-  evaluate(); renderAll(); bindBar(); bindCanvas();
+  evaluate(); renderAll(); renderMobile(); bindBar(); bindCanvas(); bindMobile();
   if (!A.CP()) A.loadCP().then(() => { if (V.g) { evaluate(); renderAll(); } });
 }
 function applyView() { const v = V.g.view; V.world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; }
@@ -320,6 +323,7 @@ function refresh(all) {
     el.querySelector('.nsum').innerHTML = n._err ? `<span style="color:var(--coral)">${esc(n._err)}</span>` : (t.sum ? t.sum(n._out || {}, n, n._in || {}) : '');
   });
   requestAnimationFrame(drawWires);
+  refreshMobile();
 }
 function portXY(nid, p, io) { const d = V.world.querySelector(`.dot[data-n="${nid}"][data-p="${p}"][data-io="${io}"]`); if (!d) return null; const r = d.getBoundingClientRect(), w = V.world.getBoundingClientRect(), z = V.g.view.z; return [(r.left + r.width / 2 - w.left) / z, (r.top + r.height / 2 - w.top) / z]; }
 const curve = (a, b) => { const dx = Math.max(60, Math.abs(b[0] - a[0]) / 2); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; };
@@ -344,7 +348,8 @@ function bindBar() {
   document.getElementById('gsel').onchange = e => { S.active = e.target.value; A.save(); mount(document.getElementById('main')); };
   document.getElementById('gnew').onchange = e => { if (!e.target.value) return; const g = preset(e.target.value); graphsOf().unshift(g); S.active = g.id; A.save(); autoCP(g); mount(document.getElementById('main')); A.toast('Kanvas baru dibuat dari preset'); };
   document.getElementById('gname').onchange = e => { V.g.nama = e.target.value; A.save(); };
-  document.getElementById('gadd').onclick = () => document.getElementById('pal').classList.toggle('open');
+  document.getElementById('gmode').onclick = () => setMode(V.mode === 'list' ? 'graph' : 'list');
+  document.getElementById('gadd').onclick = () => { if (V.mode === 'list') setMode('graph'); document.getElementById('pal').classList.toggle('open'); };
   document.getElementById('gfit').onclick = fit;
   document.getElementById('gdel').onclick = () => A.dialog('Hapus kanvas ini?', `<p>${esc(V.g.nama)} akan dihapus dari perangkat ini.</p>`, [['Hapus', ov => { const gs = graphsOf(); gs.splice(gs.indexOf(V.g), 1); S.active = null; A.save(); ov.remove(); mount(document.getElementById('main')); }]]);
   document.getElementById('gdoc').onclick = openDoc;
@@ -389,12 +394,9 @@ function bindCanvas() {
     if (act.dataset.act === 'buka') openDoc();
   });
   const onField = e => {
-    const nodeEl = e.target.closest('.node'); if (!nodeEl) return; const n = V.g.nodes.find(x => x.id === nodeEl.dataset.id); if (!n) return;
-    const t = e.target;
-    if (t.dataset.f) { const k = t.dataset.f; n.f[k] = t.type === 'checkbox' ? t.checked : (t.type === 'number' || t.type === 'range') ? +t.value : t.value; if (t.type === 'range') t.nextElementSibling.textContent = t.value; if (n.type === 'cp' && (k === 'm' || k === 'fase')) { n.f.sel = {}; nodeEl.querySelector('.nb').innerHTML = NT.cp.form(n, n._in || {}); } }
-    else if (t.dataset.sel) { n.f.sel = { ...n.f.sel, [t.dataset.sel]: t.checked }; }
-    else return;
-    change(n);
+    const nodeEl=e.target.closest('.node');if(!nodeEl)return;
+    const n=V.g.nodes.find(x=>x.id===nodeEl.dataset.id);
+    if(n) simpanField(n,e.target,nodeEl);
   };
   el.addEventListener('input', e => { if (e.target.matches('input[type=range],textarea,input:not([type])')) onField(e); });
   el.addEventListener('change', onField);
