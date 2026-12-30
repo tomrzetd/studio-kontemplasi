@@ -13,7 +13,7 @@
  * Data siswa bawaan (SISWA_DEMO) sepenuhnya FIKTIF untuk uji coba.
  * Lisensi MIT — https://github.com/tomrzetd/studio-kontemplasi
  */
-const VERSI = '0.7.3';
+const VERSI = '0.7.4';
 const SH = {
   sekolah: 'SEKOLAH', guru: 'GURU', mapel: 'MAPEL', kelas: 'KELAS', siswa: 'SISWA', mengajar: 'MENGAJAR',
   jadwal: 'JADWAL', kalender: 'KALENDER', akun: 'AKUN', pengumuman: 'PENGUMUMAN',
@@ -1075,8 +1075,8 @@ function hariSekolah_(iso, tingkat, A) {
 function siswaSemua_() {
   return rows_(SH.siswa).filter(r => r[0] && (r[7] === '' || bool_(r[7]))).map(r => ({ id: String(r[0]).trim(), nisn: String(r[1] || ''), nama: String(r[2]).trim(), lp: String(r[3] || ''), kelas: String(r[4]).trim().toUpperCase(), absen: +r[5] || 0, wali: String(r[6] || '') }));
 }
-function kartuAktif_() {
-  return rows_(SH.kartu).map((r, i) => ({ row: i + 2, sidik: String(r[0]), siswa: String(r[1]), aktif: bool_(r[2]), at: r[3] })).filter(k => k.sidik && k.aktif);
+function kartuAktif_(baris) {
+  return (baris || rows_(SH.kartu)).map((r, i) => ({ row: i + 2, sidik: String(r[0]), siswa: String(r[1]), aktif: bool_(r[2]), at: r[3] })).filter(k => k.sidik && k.aktif);
 }
 function presensiBaca_(filter) {
   const I = idx_('PRESENSI');
@@ -1126,7 +1126,24 @@ function catatTap_(a, uid, w, nonce, off) {
   const kTap = a.id + ':' + nonce, ck = 'tap:' + kTap;
   const lama = cache_().get(ck); if (lama) return Object.assign(JSON.parse(lama), { ulang: true });
   const ts = sheet_(SH.tap), last = ts.getLastRow();
-  if (last > 1) { const n = Math.min(3000, last - 1), col = ts.getRange(last - n + 1, 1, n, 8).getValues(); for (let i = col.length - 1; i >= 0; i--) if (String(col[i][0]) === kTap) { try { return Object.assign(JSON.parse(col[i][7]), { ulang: true }); } catch (e) { return { hasil: 'sudah', ulang: true }; } } }
+  // Cari nonce di kolom kunci saja. Ambil jawaban lama hanya saat replay.
+  if (last > 1) {
+    const n = Math.min(3000, last - 1), awal = last - n + 1;
+    const kolom = ts.getRange(awal, 1, n, 1);
+    let baris = 0;
+    if (n > 100 && typeof kolom.createTextFinder === 'function') {
+      const hit = kolom.createTextFinder(kTap).matchEntireCell(true).matchCase(true).useRegularExpression(false).findNext();
+      if (hit) baris = hit.getRow();
+    } else {
+      const keys = kolom.getValues();
+      for (let i = keys.length-1; i >= 0; --i) if (String(keys[i][0]) === kTap) { baris = awal+i; break; }
+    }
+    if (baris) {
+      const lamaJson = ts.getRange(baris, 8, 1, 1).getValues()[0][0];
+      try { return Object.assign(JSON.parse(lamaJson), { ulang: true }); }
+      catch (e) { return { hasil: 'sudah', ulang: true }; }
+    }
+  }
   const now = new Date(); let waktu = w === 0 ? now : new Date(w * 1000);
   let hasil, siswa = null, telat = 0;
   if (!a.aktif) hasil = 'nonaktif';
@@ -1136,14 +1153,15 @@ function catatTap_(a, uid, w, nonce, off) {
     if (!off && waktu < new Date(now.getTime() - 10 * 6e4)) waktu = now;   // alat mengaku online tapi jamnya tertinggal
     const tgl = tglIso_(waktu), jam = jamMenit_(waktu), sidik = sidikKartu_(uid);
     const daftar = !off && cache_().get('daftar:' + a.id);
-    const semua = siswaSemua_(), cariSiswa = id => semua.find(s => s.id === id) || null;
+    const cariSiswa = id => siswaSemua_().find(s => s.id === id) || null;
     if (daftar) {
       const d = JSON.parse(daftar); siswa = cariSiswa(d.siswa);
-      const ks = kartuAktif_();
+      const barisKartu = rows_(SH.kartu);
+      const ks = kartuAktif_(barisKartu);
       if (ks.some(k => k.sidik === sidik && k.siswa !== d.siswa)) hasil = 'kartu_terpakai';
       else if (!siswa) hasil = 'tidak_dikenal';
-      else { pasangKartu_(sidik, siswa.id, d.oleh, 'alat ' + a.id); hasil = 'terdaftar'; log_('', siswa.id, siswa.kelas, '', 'kartu_daftar', { alat: a.id, oleh: d.oleh }); }
-      cache_().remove('daftar:' + a.id); cache_().put('daftarHasil:' + a.id, JSON.stringify({ siswa: d.siswa, hasil }), 300);
+      else { pasangKartu_(sidik, siswa.id, d.oleh, 'alat ' + a.id, barisKartu); hasil = 'terdaftar'; log_('', siswa.id, siswa.kelas, '', 'kartu_daftar', { alat: a.id, oleh: d.oleh }); }
+      cache_().put('daftarHasil:' + a.id, JSON.stringify({ siswa: d.siswa, hasil, oleh: d.oleh, kelas: d.kelas, sesi: d.sesi }), 300); cache_().remove('daftar:' + a.id);
     } else {
       const k = kartuAktif_().find(x => x.sidik === sidik); siswa = k && cariSiswa(k.siswa);
       if (!siswa) hasil = 'tidak_dikenal';
@@ -1175,9 +1193,9 @@ function catatTap_(a, uid, w, nonce, off) {
   cache_().put(ck, JSON.stringify(balas), 21600);
   return balas;
 }
-function pasangKartu_(sidik, siswaId, oleh, cara) {
+function pasangKartu_(sidik, siswaId, oleh, cara, baris) {
   const s = sheet_(SH.kartu);
-  rows_(SH.kartu).forEach((r, i) => { if (bool_(r[2]) && (String(r[1]) === siswaId || String(r[0]) === sidik)) s.getRange(i + 2, 3).setValue(false); });
+  (baris || rows_(SH.kartu)).forEach((r, i) => { if (bool_(r[2]) && (String(r[1]) === siswaId || String(r[0]) === sidik)) s.getRange(i + 2, 3).setValue(false); });
   s.appendRow([sidik, siswaId, true, new Date(), oleh || '', cara || '']);
 }
 function alatLapor_(b) {
@@ -1206,7 +1224,22 @@ function sekarangIso_() { return tglIso_(new Date()); }
 
 function aksiPresensi_(b) {
   const c = wajibStaf_(b), H = hakPresensi_(c), op = b.op || 'harian';
-  if (op === 'hak') return { ok: true, hak: H, status: STATUS_PRESENSI, hariIni: sekarangIso_() };
+  if (op === 'hak') {
+    if (H.kartu.length) {
+      H.jumlahKartuKelas = Object.fromEntries(H.kartu.map(k => [k, 0]));
+      siswaSemua_().forEach(s => { if (H.kartu.includes(s.kelas)) H.jumlahKartuKelas[s.kelas]++; });
+    }
+    return { ok: true, hak: H, status: STATUS_PRESENSI, hariIni: sekarangIso_() };
+  }
+  if (op === 'daftarKartu') {
+    const kelas = String(b.kelas || '').toUpperCase();
+    if (!H.kartu.includes(kelas)) return { ok: false, pesan: 'Kelas tidak diizinkan.' };
+    const aktif = new Set(kartuAktif_().map(k => k.siswa));
+    const siswa = siswaSemua_().filter(s => s.kelas === kelas)
+      .sort((x,y) => x.absen-y.absen || x.nama.localeCompare(y.nama))
+      .map(s => ({ id:s.id, nama:s.nama, absen:s.absen, kelas, kartu:aktif.has(s.id) }));
+    return { ok:true, siswa };
+  }
   if (op === 'pantauTap') {
     // Hanya peran pemantau sekolah (admin termasuk lewat punya_). Jangan kirim
     // UID, sidik kartu, nonce, kunci alat, NISN, atau isi JSON internal alat.
@@ -1320,6 +1353,25 @@ function aksiAlatPresensi_(b) {
 /* ---------- kartu siswa (admin / kesiswaan / wali kelas) ---------- */
 function aksiKartuPresensi_(b) {
   const c = wajibStaf_(b), H = hakPresensi_(c), op = b.op;
+  // Pemeriksaan status sesi sendiri tidak memerlukan pembacaan seluruh daftar siswa.
+  if (op === 'cek' && b.sesi) {
+    const key = String(b.alat || '');
+    const hasil = cache_().get('daftarHasil:' + key), aktif = cache_().get('daftar:' + key);
+    for (const raw of [hasil, aktif]) {
+      if (!raw) continue;
+      const d = JSON.parse(raw);
+      if (d.sesi === b.sesi && d.oleh === c.username && d.siswa === String(b.siswa) && H.kartu.includes(d.kelas))
+        return { ok:true, selesai:!!d.hasil, menunggu:!d.hasil, hasil:d.hasil };
+    }
+    // Periksa sekali lagi jika sesi berpindah dari aktif ke selesai di antara dua pembacaan.
+    const akhir = cache_().get('daftarHasil:' + key);
+    if (akhir && akhir !== hasil) {
+      const d = JSON.parse(akhir);
+      if (d.sesi === b.sesi && d.oleh === c.username && d.siswa === String(b.siswa) && H.kartu.includes(d.kelas))
+        return { ok:true, selesai:true, hasil:d.hasil };
+    }
+    return { ok:false, pesan:'Sesi berakhir atau diganti. Periksa daftar kartu.' };
+  }
   const s = b.siswa ? siswaSemua_().find(x => x.id === String(b.siswa)) : null;
   if (b.siswa && !s) return { ok: false, pesan: 'Siswa tidak ditemukan.' };
   if (s && !H.kartu.includes(s.kelas)) return { ok: false, pesan: 'Hanya wali kelas ' + s.kelas + ' atau kesiswaan yang boleh mengatur kartu.' };
@@ -1327,15 +1379,25 @@ function aksiKartuPresensi_(b) {
   if (op === 'mulai') {   // kartu berikutnya yang ditempel pada alat ini (90 detik) menjadi kartu siswa tsb.
     if (!s) return { ok: false, pesan: 'Pilih siswa.' };
     if (!cariBaris_(SH.alat, String(b.alat || ''))) return { ok: false, pesan: 'Alat tidak ditemukan.' };
-    cache_().remove('daftarHasil:' + b.alat);
-    cache_().put('daftar:' + b.alat, JSON.stringify({ siswa: s.id, oleh: c.username }), 90);
-    return { ok: true, berlaku: 90 };
+    return denganKunci_(() => {
+      const sesi = Utilities.getUuid();
+      cache_().remove('daftarHasil:' + b.alat);
+      cache_().put('daftar:' + b.alat, JSON.stringify({ siswa: s.id, kelas: s.kelas, oleh: c.username, sesi }), 90);
+      return { ok: true, berlaku: 90, sesi };
+    });
   }
   if (op === 'cek') {
     const h = cache_().get('daftarHasil:' + b.alat); if (h) { const o = JSON.parse(h); if (o.siswa === (s && s.id)) return { ok: true, selesai: true, hasil: o.hasil }; }
     const d = cache_().get('daftar:' + b.alat); return { ok: true, selesai: false, menunggu: !!d };
   }
-  if (op === 'batal') { cache_().remove('daftar:' + b.alat); return { ok: true }; }
+  if (op === 'batal') return denganKunci_(() => {
+    const key = 'daftar:' + b.alat, raw = cache_().get(key);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d.oleh === c.username && (!d.sesi || d.sesi === b.sesi)) cache_().remove(key);
+    }
+    return { ok: true };
+  });
   if (op === 'manual') {   // UID diketik (mis. dari pembaca USB/HP NFC atau firmware uji kartu)
     const uid = String(b.uid || '').toUpperCase().replace(/[^0-9A-F]/g, '');
     if (!s || !/^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)) return { ok: false, pesan: 'UID harus 8, 14, atau 20 digit heksadesimal (contoh: 04A1B2C3).' };
