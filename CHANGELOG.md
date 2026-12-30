@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 — 30 Desember 2026
+- **Kanvas RPM mode daftar untuk layar HP**: pilihan node, formulir besar, navigasi sebelumnya/berikutnya dan tambah node. Tetap menggunakan graf RPM yang sama seperti desktop; tombol **Kanvas bebas** tersedia.
+- **Penjelasan izin menu**: peran akun saat ini, hak yang diperlukan untuk fitur terbatas, dan tautan ke halaman yang diizinkan.
+- Pengaturan *fit* graf hanya dilakukan ketika graf terlihat, menghindari tampilan node sangat kecil setelah keluar dari mode daftar.
+- Uji regresi browser-mock melalui Node VM ditambahkan; tidak mengubah Apps Script, akun, data Sheets, atau firmware ESP32.
+
 ## 0.7.1 — 30 Desember 2026
 - **Monitor Tap Piket** untuk petugas berwenang: transaksi hari berjalan lintas kelas dari Apps Script, toast visual saat tap baru, polling sekitar 12 detik ketika tab aktif. UID, nonce, dan kunci alat tidak dikirim ke frontend.
 - **Tidak ada perubahan firmware ESP32-C3**; agar tap asli muncul, firmware yang ada harus kompatibel dengan protokol Apps Script, dan web app Code.gs terbaru harus di-deploy manual.
