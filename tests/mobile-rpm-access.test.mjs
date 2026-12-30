@@ -102,7 +102,7 @@ assert.equal(V.g.nodes.length,2);
 // Hak akses guru: Auto Jadwal ditolak; kepala sekolah atau wakakur diizinkan
 // sesuai kebijakan HAK asli. Tidak pernah mengubah profil/server.
 const serverProfile={token:'example',profil:{username:'guru38',peran:['guru']}};
-const mockApp={esc:s=>s,I:{},Store:{get:async()=>null,set:noop},S:()=>({}),route:noop,toast:noop};
+const mockApp={esc:s=>s,I:{},VIEWS:{},Store:{get:async()=>null,set:noop},S:()=>({}),route:noop,toast:noop};
 const acctContext=vm.createContext({
   window:{}, App:mockApp,
   URLSearchParams,location:{search:'',href:'https://example.test/'},
