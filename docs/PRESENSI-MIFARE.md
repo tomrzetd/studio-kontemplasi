@@ -51,6 +51,51 @@ Firmware itu awalnya dibuat untuk Supabase. Ada dua hal yang perlu disesuaikan *
 
 Sertifikat akar yang dibutuhkan (Google Trust Services) sudah tercakup di firmware tersebut. Selama tap gagal terkirim, alat menyimpannya di antrean offline lalu mengirim ulang; server menolak tap ganda lewat `nonce`.
 
+## Monitor Tap Piket — pemberitahuan di web (tanpa ubah firmware)
+
+Studio menambahkan tab **Presensi kartu → Monitor tap · Piket** untuk peran
+`piket`, `kesiswaan`, `kepsek`, `wakakur`, dan akun admin yang sah.
+
+- Buka tab tersebut, tekan **Mulai pemantauan** sebelum mengetapkan kartu.
+- Web mengambil **transaksi baru dari tab TAP** melalui operasi
+  `{ aksi: "presensi", op: "pantauTap" }`; status `hadir`, `terlambat`,
+  `pulang`, dan `pulang_awal` ditampilkan. Nomor identitas kartu/UID,
+  nonce, kunci perangkat, dan PIN orang tua **tidak dikirim ke layar**.
+- Transaksi lama menjadi *baseline*, agar tidak memicu pop-up palsu ketika
+  monitor baru dinyalakan. Pengecekan sekitar **12 detik** hanya berjalan
+  selama halaman dan tab aktif. Bukan push instan, bukan layanan latar belakang.
+- Notifikasi muncul pada web sebagai toast dan panel transaksi terakhir.
+  Tidak memerlukan izin notifikasi sistem operasi.
+- Setelah mengubah `Code.gs` di editor Apps Script, wajib lakukan
+  **Deploy → Manage deployments → Edit → New version**. Berkas GitHub yang
+  baru **tidak otomatis** menggantikan web app `/exec` yang sudah dipublikasikan.
+- Bila perlu melihat hasil di akun orang tua, buka portal dan muat ulang.
+  Portal tidak memiliki push notification otomatis.
+
+### Skenario rekaman hardware nyata
+
+1. Pastikan perangkat ESP32-C3 yang sudah ada **mampu** mengirim ke
+   Apps Script, termasuk redirect HTTP 302, alamat panjang, timeout, dan HMAC.
+   Tidak ada perubahan firmware yang dilakukan oleh fitur Monitor Piket.
+2. Gunakan data siswa/kartu uji yang memang fiktif.
+3. Daftarkan alat di tab **Alat tap** dan kartu pada tab **Kartu murid**.
+4. Pada sheet `GURU`, petugas yang dipakai merekam harus memiliki peran
+   `piket` atau hak lain di atas. Simpan perubahan sesuai prosedur sekolah,
+   kemudian **logout/login ulang** agar hak terbaru terbaca.
+5. Login petugas → nyalakan Monitor Tap Piket → tempelkan kartu.
+6. Pastikan tap berhasil dan tercatat di `TAP` serta `PRESENSI`;
+   monitor akan memperlihatkan transaksi baru pada polling berikutnya.
+7. Jika firmware yang ada **masih memakai endpoint Supabase dan tidak dapat
+   mengikuti redirect Apps Script**, tap nyata **tidak akan muncul**
+   hanya karena menu ini ditambah. Gunakan [Promo Lab](../promo/README.md)
+   untuk demonstrasi simulasi yang jujur, atau kerjakan integrasi perangkat
+   sebagai proyek terpisah dengan persetujuan pengelola.
+
+**Kapasitas:** polling adalah permintaan Apps Script berulang. Buka satu
+monitor petugas saja untuk video agar tidak membebani kuota server; matikan
+setelah rekaman. Latensi dan kapasitas tergantung jaringan serta kuota
+Google Apps Script.
+
 ## Aturan jam & hari sekolah
 
 Diatur di sheet `SEKOLAH` (kolom Kunci–Nilai). Semua opsional:
