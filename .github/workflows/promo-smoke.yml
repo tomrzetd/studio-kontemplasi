@@ -1,0 +1,22 @@
+name: Promo Lab Smoke
+on:
+  pull_request:
+    paths:
+      - 'promo/**'
+      - '.github/workflows/promo-smoke.yml'
+  push:
+    paths:
+      - 'promo/**'
+      - '.github/workflows/promo-smoke.yml'
+jobs:
+  promo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test role demo, kartu, portal orang tua
+        run: node promo/smoke.mjs
