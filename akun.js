@@ -55,6 +55,17 @@ window.Akun = (() => {
   const boleh = k => !HAK[k] || peran(...HAK[k]);
   const PL = { admin: 'Admin', kepsek: 'Kepala sekolah', wakakur: 'Wakakur', guru: 'Guru mapel', bk: 'Guru BK', walikelas: 'Wali kelas', guruwali: 'Guru wali', kesiswaan: 'Kesiswaan', piket: 'Guru piket' };
 
+  function infoAkses(halaman) {
+    const p=profil(), peranDimiliki=p?.peran||[];
+    const butuh=HAK[halaman]||[];
+    return {
+      roleLabels: peranDimiliki.map(r=>PL[r]||r),
+      requiredLabels: [...butuh.map(r=>PL[r]||r),'Admin'],
+      username: p?.username||'',
+      allowed: boleh(halaman)
+    };
+  }
+
   /* identitas Studio (jadwal, pengesahan) mengikuti akun yang masuk */
   let sudahCek = false;
   function terapkanIdentitas() {
@@ -211,5 +222,5 @@ window.Akun = (() => {
 
   App.I.akun = '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>';
   App.VIEWS.akun = [vAkun, bindAkun];
-  return { ready, api, url, link, profil, demo, masuk, peran, boleh, siapa, layarMasuk, keluar, terapkanIdentitas, gantiSandi, get state() { return A; } };
+  return { ready, api, url, link, profil, demo, masuk, peran, boleh, infoAkses, siapa, layarMasuk, keluar, terapkanIdentitas, gantiSandi, get state() { return A; } };
 })();
