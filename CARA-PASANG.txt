@@ -1,0 +1,6 @@
+Studio Kontemplasi 0.8.0
+
+1. Sajikan direktori aplikasi melalui HTTPS atau jalankan python -m http.server 8080 untuk uji lokal.
+2. Buka Studio dan pilih mode demo atau masukkan URL Web App milik sekolah yang berakhiran /exec.
+3. Gunakan akun staf untuk memeriksa peran dan akses kelas.
+4. Ikuti apps-script/README.md untuk konfigurasi server dan docs/PRESENSI-MIFARE.md untuk pemasangan alat.
